@@ -56,6 +56,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 | `metrics/` | 模型性能的指标定义和统计 |
 | `training/` | 保存模型调用的完整过程，导出训练数据 |
 | `workspaces/` | 工作目录、文件修改和输入文件 |
+| `welding/` | 点云和仿真预览的保存与归属 |
 
 ## 一次运行
 
@@ -150,6 +151,7 @@ TOOL_CALL_MODE = ToolCallMode.JSON
 | `inline_artifact` | 展示图片、文档、网页等产物 | `application/tooling/builtin/artifacts.py` |
 | `ask_user`、`delegate_agent`、`load_images`、`recall_skill`、`manage_memory` | 提问、委派、加载图片、召回技能、修改记忆 | `application/tooling/builtin/agent_tools.py` |
 | `search_knowledge`、`read_knowledge` | 查找资料、阅读前后的内容。只有这次运行有可以查的知识库时才提供 | `application/tooling/builtin/knowledge.py` |
+| `cad_welding_path`、`point_cloud_weld_seams`、`robot_*`、`camera_*` | 焊缝、仿真、机械臂和相机，见[焊接工具](#焊接工具) | `application/tooling/builtin/welding/` |
 | `create_agent` | 提出新建智能体的方案，用户确认后由 `im_server` 创建。只提供给内置助手 | `application/tooling/builtin/creation.py` |
 | `create_conversation`、`send_conversation_message`、`read_conversation` | 派发子会话、和同一组的会话互相发消息、查看进展，见[子会话](#子会话) | `application/tooling/builtin/conversations.py` |
 
@@ -183,10 +185,11 @@ def echo_tool() -> ToolBinding:
 - 工具都定义在应用层。需要操作本机或外部服务时，在 `application/ports/` 定义接口，由 `infra/` 实现，例如 `bash` 使用的 `Shell` 和 `file` 使用的 `WorkFiles`。
 - 需要按条件提供的工具，设置 `assignable=False`，再在 `application/execution/assembler.py` 写明条件。它们不能分配给新智能体。
 - 本来就要用户填写或确认内容的工具，设置 `approval_configurable=False`，不能放进会话的审批名单。
+- 每次都必须由用户确认的工具，再加上 `metadata={"require_human_confirm": True}`。审核函数返回询问时，任何会话设置都不能跳过。
 
 ### 工具审批
 
-需要审批的工具提供审核函数，返回允许、拒绝或询问用户。目前有 `bash`、`file` 和 `deploy`。
+需要审批的工具提供审核函数，返回允许、拒绝或询问用户。目前有 `bash`、`file`、`deploy` 和机械臂运动。
 
 `rm`、`sudo`、`chmod`、`kill`，以及 `git push`、`git reset --hard` 等高危命令按智能体的设置处理，只有创建人能修改，保存在 `metadata.tool_settings.bash`：
 
@@ -204,7 +207,7 @@ def echo_tool() -> ToolBinding:
 | 工具白名单 `tools.<名称> = allow` | 直接执行 | 直接执行 | 直接执行 |
 | 工具黑名单 `tools.<名称> = ask` | 询问 | 拒绝，完全访问时改为询问 | 询问 |
 
-黑名单里的工具只能允许一次，完全访问对它不起作用。`ask_user` 和 `create_agent` 本来就要用户处理，不能放进名单。打开完全访问后，`create_agent` 的方案由 `im_server` 直接创建，不等用户确认；提问仍然要用户回答。
+黑名单里的工具只能允许一次，完全访问对它不起作用。`ask_user` 和 `create_agent` 本来就要用户处理，不能放进名单。机械臂运动也不能放进名单，每次都询问，不受上表影响。打开完全访问后，`create_agent` 的方案由 `im_server` 直接创建，不等用户确认；提问仍然要用户回答。
 
 **记住允许过的操作。** 审批时用户可以选择“本会话都允许”，会话里的全部智能体再做同类操作时不再询问：
 
@@ -234,6 +237,25 @@ def echo_tool() -> ToolBinding:
 `bash` 把 `GIT_CEILING_DIRECTORIES` 设为 `workspace.root`。受管目录没有仓库时，git 不会找到外层的仓库。需要密码或编辑器的 git 命令会立即失败。
 
 更换 `workspace.root` 时，停止服务，把原来的目录整个移到新位置，再启动。受管目录的路径按当前配置计算，不用修改数据库。
+
+## 焊接工具
+
+工具的说明、参数和审核在 `application/tooling/builtin/welding/`，设备和算法在 `infra/welding/`，两者之间的接口在 `application/ports/welding.py`，由 `bootstrap/welding.py` 装配。
+
+| 工具 | 作用 | 要不要确认 |
+| --- | --- | --- |
+| `cad_welding_path` | 从 CAD 网格提取内角焊缝，生成轨迹图和 CSV，见[说明](infra/welding/cad/README.md) | 不用 |
+| `point_cloud_weld_seams` | 从点云提取焊缝，见[说明](infra/welding/point_cloud/README.md) | 不用 |
+| `robot_simulate_trajectory` | 计算关节运动，展示循环播放的仿真卡片 | 不用 |
+| `robot_get_current_pose` | 读取 TCP 位姿 | 不用 |
+| `robot_move_to`、`robot_move_by` | 直线运动 | 每次 |
+| `robot_move_seam` | 沿一条焊缝运动，默认只预览 | `dry_run` 为 `false` 时每次 |
+| `camera_capture_2d`、`camera_capture_depth`、`camera_capture_point_cloud` | 调用相机微服务采集 | 不用 |
+
+- 生成的文件放在工作目录的 `welding/` 里，每次一个新目录。输入可以写工作目录内的相对路径。
+- 展示过的点云和仿真在 `storage.root` 的 `welding/` 里另存一份，删除工作目录不影响已有的卡片。只有发起运行的用户能读取，其他人按不存在处理。
+- 点云只能来自工作目录和 `welding.point_cloud_roots`，最大 100 MiB。
+- 取消任务时，会通知计算服务取消计算。机械臂已经收到的那一段运动不能撤回，后面的点不再发送。
 
 ## 知识库
 

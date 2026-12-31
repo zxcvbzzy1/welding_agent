@@ -69,7 +69,7 @@ cmd → api、worker → flow → domain → infra/interfaces ← infra 的各�
 | 插件 | 能力 | 关闭以后 |
 | --- | --- | --- |
 | `content` | 代码和 diff 内容 | 不能发送这两种内容 |
-| `artifact` | 产物的展示和打包 | 回复里没有产物，打包时都存成文字文件 |
+| `artifact` | 产物的展示和打包，包括点云和机械臂仿真 | 回复里没有产物，打包时都存成文字文件 |
 | `mode` | plan 执行方式 | 只剩 react |
 | `question` | 智能体的提问和回答 | 不能回答提问 |
 | `creation` | 确认智能体提出的创建方案 | 不能通过对话创建智能体 |

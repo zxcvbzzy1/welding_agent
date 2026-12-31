@@ -6,6 +6,7 @@
 | --- | --- |
 | `client.py` | 访问后端的唯一入口。接口路径变化时只改这里 |
 | `fake_llm.py` | 假模型服务，按消息里的指令返回工具调用和回答 |
+| `fake_weld.py` | 假的焊接计算服务，返回固定的仿真结果 |
 | `test_auth.py` | 注册、登录、退出、Bearer 校验 |
 | `test_isolation.py` | 不能访问别人的数据 |
 | `test_chat.py` | 发消息、执行、历史、收藏、重新生成、分页 |
@@ -21,6 +22,7 @@
 | `test_products.py` | 产物、文件修改、部署、会话设置、目录导入、收藏 |
 | `test_training.py` | 好评差评、两种格式的训练数据导出，包括图片和文件 |
 | `test_knowledge.py` | 知识库的上传、检索、下载、删除、归属，以及会话的范围 |
+| `test_welding.py` | 点云和仿真的卡片与归属、CAD 焊缝、机械臂运动每次都要确认 |
 | `test_library.py` | 智能体、技能、工具设置和审批、记忆 |
 
 ## 运行
@@ -35,11 +37,14 @@
 | `agent_flow.yaml` 的 `llm.providers.deepseek.base_url` | `http://127.0.0.1:18080/v1` |
 | `agent_flow.yaml` 的 `workspace.root`、`storage.root`，`im_server.yaml` 的 `storage.root` | 临时目录 |
 | `agent_flow.yaml` 的 `knowledge.embedding`（可选） | `base_url: http://127.0.0.1:18080/v1`，`model: fake`。不填时只检查关键词检索 |
+| `agent_flow.yaml` 的 `welding.service.url` | `http://127.0.0.1:18081` |
+| `agent_flow.yaml` 的 `welding.robot.ip` | `127.0.0.1`。用例只拒绝运动，但不要填写真实机械臂的地址 |
 | `im_server.yaml` 的 `http.listen` | `127.0.0.1:18010` |
 
 ```bash
-# 1. 假模型
+# 1. 假模型和假的焊接计算服务，各开一个终端
 python tests/contract/fake_llm.py --port 18080
+python tests/contract/fake_weld.py --port 18081
 
 # 2. agent_flow，另开一个终端
 cd agent_flow && .venv/bin/python -m bootstrap.main --config <测试配置>/agent_flow.yaml

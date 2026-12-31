@@ -1,10 +1,8 @@
-> 跨机器输入已支持：帮助层会上传工具机器上可读的本地文件，下载提取结果并清理临时上传。服务地址使用 `WELD_SERVICE_URL=http://100.82.31.1:18800`；手动启动及 curl 上传示例见工作区 `docs/MANUAL_START.md`。只传一个两边均读不到的第三台机器路径仍不可用，需要先上传文件内容。
-
-> 当前工具入口已改为调用 FastAPI 服务，算法实现位于 `FR_Weld_Seam_Planning_ws/service/weld_service/point_cloud/`。设置 `WELD_SERVICE_URL` 和共享产物目录后使用；完整部署及 API 见工作区 `docs/FASTAPI_SERVICE.md`。下文方法说明继续适用，旧离线仿真说明以新版服务文档为准。
-
 # 通用平面相交焊缝提取
 
-采用 Geng 等论文 *A novel seam extraction and path planning method for robotic welding of medium-thickness plate structural parts* 的核心方法：局部近邻 RANSAC、多平面质心精拟合和二面角姿态计算。DOI: https://doi.org/10.1016/j.rcim.2022.102433；论文原文位于 `docs/`。
+工具 `point_cloud_weld_seams` 把点云上传到焊接计算服务（`FR_Weld_Seam_Planning_ws`）计算，再下载结果，地址在配置的 `welding.service.url`。这个目录是同一算法的本地实现，`motion.py` 还负责检查轨迹和执行 `robot_move_seam`。
+
+采用 Geng 等论文 *A novel seam extraction and path planning method for robotic welding of medium-thickness plate structural parts* 的核心方法：局部近邻 RANSAC、多平面质心精拟合和二面角姿态计算。DOI: https://doi.org/10.1016/j.rcim.2022.102433；
 
 实现不按三平面、H 型钢、方管模板枚举焊缝，不要求工件水平放置。自动寻找真实点云支持的有限平面交线，输出内角和外角的几何候选焊缝。交线不等于经工艺确认的焊接位置；共面且没有可见边界的对接缝和曲面焊缝不属于当前范围。
 
@@ -40,13 +38,13 @@
 JSON 保持 `schema_version=1`、基座 mm / degree、`Rz(rz) Ry(ry) Rx(rx)`、`APPROACH/WELDING/RETRACT` 格式，可交给 `robot_move_seam` 的原有读取器。`executable` 仅表示几何姿态和轨迹格式可用，不表示已完成逆解、碰撞或真实机器人可达性校验；工具本身不会连接机器人。
 
 ```json
-{"trajectory_path":"/path/trajectory.json","seam_id":"L1","tool_id":0,"dry_run":true}
+{"trajectory_path":"/path/trajectory.json","seam_id":"L1","tool_id":1,"dry_run":true}
 ```
 
 ## 验证
 
 ```bash
-PYTHONPATH=agent_flow /Users/zxcvbzzy1/miniconda3/envs/test_for_master/bin/python -m pytest tests/test_point_cloud_welding.py tests/test_robot_move_seam.py -v
+cd agent_flow && .venv/bin/python -m pytest tests/test_welding_point_cloud.py tests/test_welding_robot.py -q
 ```
 
 合成几何测试覆盖任意朝向、锐钝角、多个平面、噪声和离群点、缺口、平行面、无实际接触的假交线、坐标变换、轨迹格式与工具事件。误差检查仅针对合成夹具，不作为真实扫描精度承诺。
@@ -63,12 +61,10 @@ PYTHONPATH=agent_flow /Users/zxcvbzzy1/miniconda3/envs/test_for_master/bin/pytho
 
 输入限制为 64 MiB、总计 50,000 个轨迹点；位姿必须为基座坐标、毫米/度。逆解同时检查位置 ≤1 mm、姿态 ≤1° 和 URDF 关节限位。不可达点保留为红色诊断点，不跨越失败点播放；缺少姿态时仅显示几何。关节变化超过 90° 的跳变拆为新的连续段。仿真不调用真实机器人 SDK；由容器内 MoveIt 检查自碰撞及可选工件碰撞，并进行关节速度／加速度约束的时间参数化。
 
-快照保存于 `agent_flow/store/robot_simulations`，可用 `ROBOT_SIMULATION_ROOT` 覆盖（多 worker 须共享该目录）。快照包括输入副本与 SHA-256、分段关节序列和诊断；改动或删除原始轨迹不改变已有产物。事件中仅传仿真 ID、摘要和 URL；`GET /api/im/robot-simulations/{simulation_id}` 要求登录且身份匹配原始运行的 `memory_scope.user_id`。API 不接受本地文件路径。
+仿真结果保存在 `storage.root` 的 `welding/robot_simulations`，改动或删除原始轨迹不影响已有产物。事件中仅传仿真 ID、摘要和 URL，`GET /api/im/robot-simulations/{simulation_id}` 只对发起运行的用户返回数据。
 
 `inline_artifact` 也支持重新展示已有产物：
 
 ```json
 {"artifact_type":"robot_simulation","robot_simulation":{"simulation_id":"工具返回的仿真ID","title":"FR5 轨迹预览"}}
 ```
-
-针对性检查：`PYTHONPATH=agent_flow /Users/zxcvbzzy1/miniconda3/envs/test_for_master/bin/python -m pytest tests/test_robot_simulation.py -v`。

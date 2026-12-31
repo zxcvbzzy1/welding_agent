@@ -1,4 +1,6 @@
-# AgentHub
+# AgentHub 焊接版
+
+在 [AgentHub](https://github.com/zxcvbzzy1/agent_hub) 的基础上增加了焊接用的工具和页面，其余部分相同，见[焊接功能](#焊接功能)。
 
 AgentHub 是一个以聊天为入口的多智能体协作平台。用户在会话里发送任务，新会话默认由内置的 AgentHub 助手接收，它可以按需要新建智能体和会话，创建前先由用户确认。主智能体（接收消息的智能体）自己判断是直接完成，还是请其他智能体一起做。支持网页、文档、代码修改和部署等产物，执行过程可以随时查看、审批和取消。
 
@@ -56,7 +58,7 @@ cd im_server && go run ./cmd/im-server -config ../config/im_server.yaml
 cd IM_front && npm install && npm run dev
 ```
 
-打开 `http://localhost:5173`。检查两个后端是否正常：
+打开 `http://localhost:8000`。检查两个后端是否正常：
 
 ```bash
 curl http://127.0.0.1:8010/health
@@ -122,8 +124,28 @@ agent_flow/
 | `config/` | 示例配置，真实配置不提交 |
 | `scripts/` | 生成代码、检查分层和文件大小 |
 | `tests/contract/` | 通过 HTTP 验证整套后端的契约用例 |
+| `camera_serve/` | 相机微服务，单独部署在连接相机的机器上，见 [camera_serve/README.md](camera_serve/README.md) |
+| `urdf/` | FAIRINO FR5 的模型，前端构建时使用 |
 | `deploy/` | nginx 示例和 Langfuse 的 Helm 配置 |
 | `docs/` | [代码组织规范](docs/代码组织规范.md) |
+
+## 焊接功能
+
+| 功能 | 入口 | 依赖 |
+| --- | --- | --- |
+| 从 CAD 网格规划焊缝轨迹 | 工具 `cad_welding_path` | 无，在本机计算 |
+| 从点云提取焊缝 | 工具 `point_cloud_weld_seams` | 焊接计算服务 |
+| 仿真机械臂轨迹 | 工具 `robot_simulate_trajectory`，结果是会话里的仿真卡片 | 焊接计算服务 |
+| 拍摄图片、深度图和点云 | 工具 `camera_capture_*`，以及“相机”页面 | 相机微服务 `camera_serve/` |
+| 读取机械臂位姿、控制运动 | 工具 `robot_get_current_pose`、`robot_move_to`、`robot_move_by`、`robot_move_seam` | FAIRINO SDK，放在仓库根目录的 `fr_robot/` |
+| 展示点云 | 工具 `inline_artifact` | 无 |
+| 查看机械臂模型 | “机械臂”页面，只展示，不连接设备 | 无 |
+
+地址都在 `config/agent_flow.yaml` 的 `welding` 一节填写，不再使用环境变量。设备没有连接时服务仍然可以启动，只有调用相应的工具时才报错。
+
+**机械臂真实运动每次都要用户确认。** 完全访问、工具白名单和“本会话都允许”对 `robot_move_to`、`robot_move_by` 和 `robot_move_seam` 都不起作用。读取位姿、仿真和 `robot_move_seam` 的预览（`dry_run`，默认）不控制机械臂，不用确认。
+
+工具的说明见 [agent_flow/README.md](agent_flow/README.md#焊接工具)。
 
 ## 一条消息怎么执行
 
@@ -173,7 +195,7 @@ agent_flow/
 | 运行 | `/runs/:id/events?agent_id=`（JSON 或 SSE）、`/context-usage`、`/confirmations`（`/:confirmation_id/create` 确认创建方案）、`/edits`、`/files` |
 | 智能体 | `/agents` 增删改查，`/agents/:id/tool-config`、`/agents/:id/context-layout`，`/contexts`、`/tools` |
 | 知识库 | `/knowledge-bases` 增删改查，`/:id/search`，`/:id/documents`（上传、删除、`/retry`、`/chunks`、`/download`） |
-| 文件和产物 | `/files`、`/artifacts`、`/deployments` |
+| 文件和产物 | `/files`、`/artifacts`、`/deployments`，`GET /point-clouds/:id`、`GET /robot-simulations/:id` |
 | 消息 | `POST /conversations/:id/tasks` 发送消息，有任务在进行时返回 `queued: true`；`POST /messages/:id/withdraw` 撤回还没有送达的消息 |
 | 评价和训练数据 | `PUT /messages/:id/rating`，`POST /training-exports/preview`、`POST /training-exports`（下载 ZIP），见 [导出训练数据](agent_flow/README.md#导出训练数据) |
 | 其他 | `/favorites`、`/skills`、`/memory/*`、`/activity`，`/model-performance?range=`（`24h`、`7d`、`30d`） |
@@ -207,7 +229,7 @@ cd IM_front && npm run lint && npm test && npm run build
 
 ## 安全
 
-- bash 的高危命令默认需要用户确认。智能体的创建人可以改成直接拒绝。用户也可以选择在整个会话里允许，之后同名的命令不再询问，不限工作目录。打开“完全访问”后，除了设为“每次审批”的工具，全部直接执行，主智能体创建智能体和会话也不再确认，见 [agent_flow/README.md](agent_flow/README.md#工具审批)。
+- bash 的高危命令默认需要用户确认。智能体的创建人可以改成直接拒绝。用户也可以选择在整个会话里允许，之后同名的命令不再询问，不限工作目录。打开“完全访问”后，除了设为“每次审批”的工具和机械臂真实运动，全部直接执行，主智能体创建智能体和会话也不再确认，见 [agent_flow/README.md](agent_flow/README.md#工具审批)。
 - 工具命令以 `agent_flow` 进程的系统用户运行，没有沙箱。不要用高权限账号启动它。
 - 只有 `workspace.allowed_roots` 里的本机目录可以被用户选作工作目录，默认一个都不允许。
 

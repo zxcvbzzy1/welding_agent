@@ -9,13 +9,13 @@ npm install
 npm run dev
 ```
 
-默认打开 `http://localhost:5173`。`/api` 由 Vite 代理到 `http://127.0.0.1:8010`，后端地址不同时用 `IM_API_PROXY_TARGET` 指定：
+默认打开 `http://localhost:8000`。`/api` 由 Vite 代理到 `http://127.0.0.1:8010`，后端地址不同时用 `IM_API_PROXY_TARGET` 指定：
 
 ```sh
 IM_API_PROXY_TARGET=http://127.0.0.1:18010 npm run dev
 ```
 
-局域网访问时加上 `-- --host 0.0.0.0`，其他机器打开 `http://<服务机器的 IP>:5173`。保持 `VITE_IM_API_BASE_URL` 为空，浏览器通过同源的 `/api` 访问后端。
+开发服务器监听所有网卡，局域网里的其他机器打开 `http://<服务机器的 IP>:8000`。保持 `VITE_IM_API_BASE_URL` 为空，浏览器通过同源的 `/api` 访问后端。
 
 ## 检查和构建
 
@@ -41,6 +41,7 @@ npm run build     # 生产构建，输出到 dist/
 | `components/knowledge/` | 知识库页面的各个部分，以及输入框菜单里的范围选择 |
 | `components/agents/` | 智能体的表单和工具选择 |
 | `components/artifact/` | 产物卡片的各种内容 |
+| `components/camera/` | 相机页的各个区块，样式在 `assets/camera.css` |
 | `utils/` | 不依赖界面的函数，单元测试放在同一目录 |
 | `views/` | 每个路由一个页面，只负责把组件和状态接起来 |
 | `assets/` | 按页面区域拆分的样式，`main.css` 决定加载顺序 |
@@ -53,6 +54,12 @@ npm run build     # 生产构建，输出到 dist/
 - 页面需要二级边栏时，在模板里放 `<SubSidebar title="…" note="…">`，默认插槽是列表，`actions` 插槽是标题右侧的按钮，同时在路由上写 `meta: { sub: true }`。
 - 页面标题左侧放 `<SubSidebarToggle />`，二级边栏收起后可以从这里展开。
 - 宽度不超过 760px 时，两级边栏一起放进抽屉。在二级边栏里选好内容后，调用 `useLayoutStore().setDrawer(false)` 收起。
+
+## 相机和机械臂
+
+- 相机页直接访问相机微服务，不经过 `im_server`，也不发送登录令牌。地址在页面里填写，保存在当前浏览器。服务的代码在 `camera_serve/`，它需要允许前端地址跨域访问。
+- 机械臂页和仿真卡片共用 `RobotSimulator.vue`，模型来自仓库根目录的 `urdf/`，构建时一起打包。两者都只展示，不连接机械臂。
+- 点云卡片和相机页共用 `PointCloudViewer.vue`。两种三维预览只在用到时加载。
 
 ## 通过对话创建智能体
 
@@ -69,7 +76,7 @@ npm run build     # 生产构建，输出到 dist/
 
 ## 审批和会话权限
 
-- 需要允许的操作由 `ApprovalCard.vue` 显示在输入框上方，有多项时逐个处理。按钮上的范围来自后端返回的 `permissions`，没有范围的操作只能允许一次。
+- 需要允许的操作由 `ApprovalCard.vue` 显示在输入框上方，有多项时逐个处理。按钮上的范围来自后端返回的 `permissions`，没有范围的操作只能允许一次。机械臂真实运动属于这一类，打开完全访问也会询问。
 - “完全访问”在输入框的“+”菜单里切换，打开后“+”旁边一直显示标签。每个工具要不要审批由 `ToolRules.vue` 设置。两者都保存在 `chat.access`，新会话先保存在草稿里，创建后、发送第一条消息之前提交。
 - `ConversationPermissions.vue` 列出本会话已经允许的操作，可以撤销，从会话顶部的“权限”打开。
 

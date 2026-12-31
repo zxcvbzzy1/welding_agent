@@ -142,3 +142,5 @@
 | `artifacts.document` | `content`、`format`、`editable`，`metadata.file_path` 是对应的文件 |
 | `artifacts.web` | `url` 或 `html` |
 | `artifacts.deploy` | `deployment_id`、`url`、`port`、`status`、`error` |
+| `artifacts.point_cloud` | `title`、`url`、`source_label`。保存了副本的点云有 `point_cloud_id`，`url` 是 `/api/im/point-clouds/:id` |
+| `artifacts.robot_simulation` | `title`、`simulation_id`、`url`（`/api/im/robot-simulations/:id`）、`summary`。关节数据不在事件里 |
