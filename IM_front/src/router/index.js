@@ -28,6 +28,8 @@ const router = createRouter({
         { path: 'skills', name: 'skills', meta: { sub: true }, component: () => import('@/views/SkillsView.vue') },
         { path: 'tools', name: 'tools', meta: { sub: true }, component: () => import('@/views/ToolsView.vue') },
         { path: 'memory', name: 'memory', component: () => import('@/views/MemoryView.vue') },
+        { path: 'camera', name: 'camera', component: () => import('@/views/CameraView.vue') },
+        { path: 'robot', name: 'robot', component: () => import('@/views/RobotView.vue') },
         { path: 'performance', name: 'performance', component: () => import('@/views/PerformanceView.vue') },
       ],
     },

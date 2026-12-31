@@ -21,7 +21,23 @@ function deployRows(value) {
   ]
 }
 
-const builders = { file: fileRows, deploy: deployRows, bash: value => [['命令', value.command]] }
+// 机械臂位姿的位置单位是 mm，角度单位是度。
+function poseRows(label, pose, prefix = '') {
+  if (!Array.isArray(pose) || pose.length !== 6) return [[label, pose]]
+  const line = (names, values) => names.map((name, index) => `${prefix}${name} ${values[index]}`).join('  ')
+  return [[`${label}（mm）`, line(['X', 'Y', 'Z'], pose.slice(0, 3))], [`${label}（度）`, line(['RX', 'RY', 'RZ'], pose.slice(3))]]
+}
+
+function seamRows(value) {
+  return [['轨迹文件', value.trajectory_path], ['焊缝', value.seam_id], ['焊枪编号', value.tool_id], ['速度', `${value.vel ?? 5}%`]]
+}
+
+const builders = {
+  file: fileRows, deploy: deployRows, bash: value => [['命令', value.command]],
+  robot_move_to: value => poseRows('目标位姿', value.target_pose),
+  robot_move_by: value => poseRows('移动量', value.delta_pose, 'Δ'),
+  robot_move_seam: seamRows,
+}
 
 /** 返回 { label, value } 列表。没有登记的工具显示完整参数。 */
 export function approvalRows(item) {

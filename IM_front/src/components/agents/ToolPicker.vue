@@ -4,7 +4,7 @@ import { mergeToolGroupSelection } from '@/utils/toolSelection'
 
 const props = defineProps({ tools: { type: Array, default: () => [] } })
 const selected = defineModel('selected', { type: Array, default: () => [] })
-const labels = { system: '系统工具', search: '搜索工具', memory: '记忆工具', human: '人机协作', robot: '智能体协作', write_agent: '编写智能体', other: '其他' }
+const labels = { system: '系统工具', search: '搜索工具', memory: '记忆工具', human: '人机协作', robot: '机器人', camera: '相机', write_agent: '编写智能体', other: '其他' }
 
 const groups = computed(() => Object.entries(labels)
   .map(([field, label]) => ({ field, label,

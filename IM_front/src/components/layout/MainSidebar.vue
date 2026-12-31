@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   BookOutlined, DashboardOutlined, DatabaseOutlined, FolderOpenOutlined, MenuFoldOutlined, MenuUnfoldOutlined,
-  MessageOutlined, PlusOutlined, RightOutlined, ToolOutlined,
+  MessageOutlined, PlusOutlined, RightOutlined, RobotOutlined, ToolOutlined, VideoCameraOutlined,
 } from '@ant-design/icons-vue'
 import { useChatStore } from '@/stores/chat'
 import { useLayoutStore } from '@/stores/layout'
@@ -22,6 +22,8 @@ const items = [
   { name: 'skills', label: '技能', icon: BookOutlined },
   { name: 'memory', label: '记忆', icon: DatabaseOutlined },
   { name: 'tools', label: '工具', icon: ToolOutlined },
+  { name: 'camera', label: '相机', icon: VideoCameraOutlined },
+  { name: 'robot', label: '机械臂', icon: RobotOutlined },
   { name: 'performance', label: '性能', icon: DashboardOutlined },
 ].map(item => ({ ...item, sub: Boolean(router.resolve({ name: item.name }).meta.sub) }))
 const isActive = item => route.name === item.name

@@ -52,7 +52,7 @@ export async function fetchPointCloudBuffer(sourceUrl, { signal, fetchImpl = glo
     response = await fetchImpl(url, { signal, headers })
   } catch (error) {
     if (error?.name === 'AbortError') throw error
-    throw new Error('点云文件下载失败，请检查文件服务是否可达及跨域配置')
+    throw new Error('点云文件下载失败，请检查文件服务是否可达及跨域配置', { cause: error })
   }
   if (!response.ok) {
     let detail

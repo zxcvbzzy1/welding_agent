@@ -39,158 +39,134 @@ function logSdpCandidates(label, sdp) {
   console.groupEnd()
 }
 
+function reasonText(reason, fallback) {
+  return reason?.response?.data?.detail || reason?.message || fallback
+}
+
+/** 只接收 H.264 视频。浏览器不支持时返回 false。 */
+function receiveH264(pc) {
+  const transceiver = pc.addTransceiver('video', { direction: 'recvonly' })
+  const codecs = RTCRtpReceiver.getCapabilities?.('video')?.codecs
+    ?.filter((codec) => codec.mimeType.toLowerCase() === 'video/h264') || []
+  if (!codecs.length) return false
+  transceiver.setCodecPreferences(codecs)
+  return true
+}
+
+function playTrack(video, { track, streams, receiver }) {
+  if (!video) return
+  if ('playoutDelayHint' in receiver) receiver.playoutDelayHint = 0
+  if ('jitterBufferTarget' in receiver) receiver.jitterBufferTarget = 0
+  video.srcObject = streams[0] || new MediaStream([track])
+  video.play().catch(() => {})
+}
+
+function detachVideo(video) {
+  if (!video) return
+  const stream = video.srcObject
+  if (stream instanceof MediaStream) {
+    for (const track of stream.getTracks()) track.stop()
+  }
+  video.srcObject = null
+}
+
+/** 交换 SDP，返回服务端的连接编号。active 为 false 时表示这次连接已经被新的操作取代。 */
+async function negotiate(pc, baseUrl, active, onPeer) {
+  await pc.setLocalDescription(await pc.createOffer())
+  await waitForIceGathering(pc)
+  if (!active() || !pc.localDescription) return
+  logSdpCandidates('OFFER', pc.localDescription.sdp)
+
+  const answer = await createRtcAnswer(baseUrl, pc.localDescription)
+  if (!active()) {
+    if (answer.peer_id) closeRtcPeer(baseUrl, answer.peer_id).catch(() => {})
+    return
+  }
+  onPeer(answer.peer_id)
+  logSdpCandidates('ANSWER', answer.sdp)
+  await pc.setRemoteDescription({ sdp: answer.sdp, type: answer.type })
+}
+
+const connectionStates = {
+  connected: ['playing', ''],
+  failed: ['error', 'WebRTC ICE 连接失败，请检查 STUN/TURN 配置及 UDP/防火墙策略'],
+  disconnected: ['disconnected', '实时视频连接已断开'],
+}
+
 export function useCameraWebRtc(videoRef) {
   const state = ref('idle')
   const error = ref('')
-  const peerId = ref('')
   let connection = null
+  let peerId = ''
   let connectedBaseUrl = ''
   let generation = 0
 
-  function detachVideo() {
-    if (!videoRef.value) return
-    const stream = videoRef.value.srcObject
-    if (stream instanceof MediaStream) {
-      for (const track of stream.getTracks()) track.stop()
-    }
-    videoRef.value.srcObject = null
+  function show(next, text = '') {
+    state.value = next
+    error.value = text
   }
 
-  async function stop({ notifyServer = true } = {}) {
+  /** 关闭本地连接，返回需要通知服务端关闭的连接。 */
+  function teardown() {
     generation += 1
-    const previousConnection = connection
-    const previousPeerId = peerId.value
-    const previousBaseUrl = connectedBaseUrl
+    const previous = { id: peerId, baseUrl: connectedBaseUrl }
+    connection?.close()
     connection = null
-    peerId.value = ''
+    peerId = ''
     connectedBaseUrl = ''
+    detachVideo(videoRef.value)
+    return previous.id && previous.baseUrl ? previous : null
+  }
 
-    detachVideo()
-    if (previousConnection) previousConnection.close()
-    state.value = 'idle'
-    error.value = ''
+  async function stop() {
+    const previous = teardown()
+    show('idle')
+    // 服务端也会清理断开的连接，通知失败不影响本地关闭。
+    if (previous) await closeRtcPeer(previous.baseUrl, previous.id).catch(() => {})
+  }
 
-    if (notifyServer && previousPeerId && previousBaseUrl) {
-      try {
-        await closeRtcPeer(previousBaseUrl, previousPeerId)
-      } catch {
-        // The server also reaps disconnected peers; local teardown must still succeed.
-      }
+  function connect(baseUrl, configuration, active) {
+    const pc = new RTCPeerConnection(configuration)
+    if (!receiveH264(pc)) {
+      pc.close()
+      show('error', '当前浏览器不支持 WebRTC H.264')
+      return null
     }
+    connection = pc
+    connectedBaseUrl = baseUrl
+    pc.ontrack = (event) => { if (active()) playTrack(videoRef.value, event) }
+    pc.onconnectionstatechange = () => {
+      if (active() && connectionStates[pc.connectionState]) show(...connectionStates[pc.connectionState])
+    }
+    return pc
   }
 
   async function start(baseUrl) {
     await stop()
     const token = ++generation
-    state.value = 'negotiating'
-    error.value = ''
-
-    let rtcConfiguration
+    const active = () => token === generation
+    show('negotiating')
+    let fallback = '无法读取 WebRTC ICE 配置'
     try {
-      rtcConfiguration = await getRtcConfiguration(baseUrl)
+      const configuration = await getRtcConfiguration(baseUrl)
+      if (!active()) return
+      fallback = 'WebRTC 协商失败'
+      const pc = connect(baseUrl, configuration, active)
+      if (pc) await negotiate(pc, baseUrl, active, (id) => { peerId = id })
     } catch (reason) {
-      if (token !== generation) return
-      state.value = 'error'
-      error.value = reason?.response?.data?.detail
-        || reason?.message
-        || '无法读取 WebRTC ICE 配置'
-      return
-    }
-    if (token !== generation) return
-
-    const pc = new RTCPeerConnection(rtcConfiguration)
-    connection = pc
-    connectedBaseUrl = baseUrl
-    const videoTransceiver = pc.addTransceiver('video', { direction: 'recvonly' })
-    const videoCapabilities = RTCRtpReceiver.getCapabilities?.('video')
-    const h264Codecs = videoCapabilities?.codecs?.filter(
-      (codec) => codec.mimeType.toLowerCase() === 'video/h264',
-    ) || []
-    if (!h264Codecs.length) {
-      pc.close()
-      connection = null
-      state.value = 'error'
-      error.value = '当前浏览器不支持 WebRTC H.264'
-      return
-    }
-    videoTransceiver.setCodecPreferences(h264Codecs)
-
-    pc.ontrack = ({ track, streams, receiver }) => {
-      if (token !== generation || !videoRef.value) return
-      if ('playoutDelayHint' in receiver) receiver.playoutDelayHint = 0
-      if ('jitterBufferTarget' in receiver) receiver.jitterBufferTarget = 0
-      videoRef.value.srcObject = streams[0] || new MediaStream([track])
-      videoRef.value.play().catch(() => {})
-    }
-    pc.onconnectionstatechange = () => {
-      if (token !== generation) return
-      const next = pc.connectionState
-      if (next === 'connected') {
-        state.value = 'playing'
-        error.value = ''
-      } else if (next === 'failed') {
-        state.value = 'error'
-        error.value = 'WebRTC ICE 连接失败，请检查 STUN/TURN 配置及 UDP/防火墙策略'
-      } else if (next === 'disconnected') {
-        state.value = 'disconnected'
-        error.value = '实时视频连接已断开'
-      } else if (next === 'closed' && connection === pc) {
-        state.value = 'idle'
-      }
-    }
-
-    try {
-      const offer = await pc.createOffer()
-      await pc.setLocalDescription(offer)
-      await waitForIceGathering(pc)
-      if (token !== generation || !pc.localDescription) return
-
-      logSdpCandidates('OFFER', pc.localDescription.sdp)
-
-      const answer = await createRtcAnswer(baseUrl, pc.localDescription)
-      if (token !== generation) {
-        if (answer.peer_id) closeRtcPeer(baseUrl, answer.peer_id).catch(() => {})
-        return
-      }
-      peerId.value = answer.peer_id
-      logSdpCandidates('ANSWER', answer.sdp)
-      await pc.setRemoteDescription({ sdp: answer.sdp, type: answer.type })
-    } catch (reason) {
-      if (token !== generation) return
-      state.value = 'error'
-      error.value = reason?.response?.data?.detail || reason?.message || 'WebRTC 协商失败'
-      pc.close()
-      connection = null
-      if (peerId.value) {
-        closeRtcPeer(baseUrl, peerId.value).catch(() => {})
-        peerId.value = ''
-      }
+      if (!active()) return
+      const previous = teardown()
+      show('error', reasonText(reason, fallback))
+      if (previous) closeRtcPeer(previous.baseUrl, previous.id).catch(() => {})
     }
   }
 
   function dispose() {
-    generation += 1
-    const id = peerId.value
-    const baseUrl = connectedBaseUrl
-    if (connection) connection.close()
-    connection = null
-    peerId.value = ''
-    connectedBaseUrl = ''
-    detachVideo()
-    if (id && baseUrl) {
-      fetch(cameraRtcPeerUrl(baseUrl, id), {
-        method: 'DELETE',
-        keepalive: true,
-      }).catch(() => {})
+    const previous = teardown()
+    if (previous) {
+      fetch(cameraRtcPeerUrl(previous.baseUrl, previous.id), { method: 'DELETE', keepalive: true }).catch(() => {})
     }
   }
 
-  return {
-    state: readonly(state),
-    error: readonly(error),
-    peerId: readonly(peerId),
-    start,
-    stop,
-    dispose,
-  }
+  return { state: readonly(state), error: readonly(error), start, stop, dispose }
 }

@@ -21,6 +21,15 @@ test('部署显示启动命令和环境变量', () => {
   assert.deepEqual(rows.map(row => row.label), ['方式', '标题', '启动命令', '环境变量'])
 })
 
+test('机械臂运动写明坐标、单位和速度', () => {
+  assert.deepEqual(approvalRows({ tool_name: 'robot_move_to', arguments: { target_pose: [1, 2, 3, 0, 90, 0] } }),
+    [{ label: '目标位姿（mm）', value: 'X 1  Y 2  Z 3' }, { label: '目标位姿（度）', value: 'RX 0  RY 90  RZ 0' }])
+  assert.equal(approvalRows({ tool_name: 'robot_move_by', arguments: { delta_pose: [0, 0, -5, 0, 0, 0] } })[0].value, 'ΔX 0  ΔY 0  ΔZ -5')
+  const seam = approvalRows({ tool_name: 'robot_move_seam', arguments: { trajectory_path: 'a.json', seam_id: 'L1', tool_id: 3, dry_run: false } })
+  assert.deepEqual(seam.map(row => row.value), ['a.json', 'L1', '3', '5%'])
+  assert.equal(approvalRows({ tool_name: 'robot_move_to', arguments: { target_pose: [1] } })[0].label, '目标位姿')
+})
+
 test('其他工具显示完整参数', () => {
   assert.deepEqual(approvalRows({ tool_name: 'x', arguments: { a: 1 } }), [{ label: '参数', value: '{\n  "a": 1\n}' }])
 })

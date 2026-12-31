@@ -1,9 +1,9 @@
 <script setup>
-import { computed, ref, toRefs, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, toRefs, watch } from 'vue'
 import {
-  BranchesOutlined, CheckOutlined, CloudServerOutlined, CopyOutlined, DownloadOutlined, EditOutlined,
+  AimOutlined, BranchesOutlined, CheckOutlined, CloudServerOutlined, CopyOutlined, DownloadOutlined, EditOutlined,
   ExpandAltOutlined, EyeOutlined, FileTextOutlined, GlobalOutlined, LinkOutlined, MessageOutlined,
-  PictureOutlined, SaveOutlined,
+  PictureOutlined, RobotOutlined, SaveOutlined,
 } from '@ant-design/icons-vue'
 import { useArtifactFile } from '@/composables/useArtifactFile'
 import { useChatItemState, useTimelineActivity } from '@/composables/useChatPage'
@@ -15,6 +15,10 @@ import AuthImage from './AuthImage.vue'
 import MarkdownContent from './MarkdownContent.vue'
 import DiffBody from './artifact/DiffBody.vue'
 import WebBody from './artifact/WebBody.vue'
+
+// 三维预览的代码较大，用到时才加载。
+const PointCloudViewer = defineAsyncComponent(() => import('./PointCloudViewer.vue'))
+const RobotSimulator = defineAsyncComponent(() => import('./RobotSimulator.vue'))
 
 const props = defineProps({
   artifact: { type: Object, required: true },
@@ -36,9 +40,10 @@ const { copy } = useClipboard()
 const deployment = type.value === 'deploy' ? useDeployment(props) : null
 
 const icons = { message: MessageOutlined, image: PictureOutlined, diff: BranchesOutlined, document: FileTextOutlined,
-  web: GlobalOutlined, deploy: CloudServerOutlined }
+  web: GlobalOutlined, deploy: CloudServerOutlined,
+  point_cloud: AimOutlined, robot_simulation: RobotOutlined }
 const editable = computed(() => type.value === 'document' && Boolean(props.artifact.editable))
-const zoomable = computed(() => props.expandable && ['document', 'message', 'diff'].includes(type.value))
+const zoomable = computed(() => props.expandable && ['document', 'message', 'diff', 'point_cloud', 'robot_simulation'].includes(type.value))
 const text = computed(() => ({ document: docContent.value, message: props.artifact.content, diff: props.artifact.after })[type.value])
 const link = computed(() => webUrl(deployment ? deployment.state.status === 'running' && deployment.state.url
   : type.value === 'web' && props.artifact.url))
@@ -110,6 +115,14 @@ useTimelineActivity(() => docMode.value === 'edit' || saving.value || applyState
       <AuthImage v-if="artifact.url" :src="artifact.url" :alt="artifact.alt || artifactTitle(artifact)" class="artifact-image" />
       <a-empty v-else description="缺少图片地址" :image-style="{ height: '40px' }" />
       <small v-if="artifact.alt" class="artifact-caption">{{ artifact.alt }}</small>
+    </div>
+    <div v-else-if="type === 'point_cloud'" class="artifact-point-cloud-body">
+      <PointCloudViewer v-if="artifact.url" :source-url="artifact.url" :source-label="artifact.source_label || artifactTitle(artifact)" />
+      <a-empty v-else description="缺少点云文件地址" :image-style="{ height: '40px' }" />
+    </div>
+    <div v-else-if="type === 'robot_simulation'" class="artifact-body">
+      <RobotSimulator v-if="artifact.url" :source-url="artifact.url" :compact="expandable" />
+      <a-empty v-else description="缺少仿真数据地址" :image-style="{ height: '40px' }" />
     </div>
     <div v-else class="artifact-body" :class="`artifact-${type}-body`">
       <a-textarea v-if="docMode === 'edit'" v-model:value="docContent" :auto-size="{ minRows: 4, maxRows: 18 }" class="artifact-doc-editor" aria-label="编辑文档" />
@@ -198,6 +211,10 @@ useTimelineActivity(() => docMode.value === 'edit' || saving.value || applyState
 .artifact-doc-preview-md {
   max-height: 460px;
   overflow: auto;
+}
+.artifact-point-cloud-body {
+  height: min(58vh, 560px);
+  min-height: 360px;
 }
 .artifact-selection-bar {
   display: flex;

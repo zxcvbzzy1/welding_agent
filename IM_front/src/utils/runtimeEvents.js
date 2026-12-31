@@ -19,6 +19,7 @@ export const runEventNames = [
   'context.usage.updated', 'context.compaction.started', 'context.compaction.finished', 'context.compaction.failed',
   'user.message.delivered',
   'artifacts.message', 'artifacts.image', 'artifacts.diff', 'artifacts.document', 'artifacts.web', 'artifacts.deploy',
+  'artifacts.point_cloud', 'artifacts.robot_simulation',
 ]
 
 export const streamEventNames = [...conversationEventNames, ...runEventNames]

@@ -124,7 +124,7 @@ onMounted(() => agents.fetchTools().catch(() => {}).finally(() => { loading.valu
   height: 100%;
   overflow: hidden;
 }
-.tools-list { display: grid; gap: 2px; }
+.tools-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .tool-card {
   position: relative;
   display: grid;

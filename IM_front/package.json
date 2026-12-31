@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@ant-design/icons-vue": "^7.0.1",
+    "@loaders.gl/core": "^4.5.5",
+    "@loaders.gl/ply": "^4.5.5",
     "@tanstack/vue-virtual": "^3.13.52",
     "ant-design-vue": "^4.2.6",
     "axios": "^1.16.1",
@@ -21,6 +23,8 @@
     "highlight.js": "^11.11.1",
     "markdown-it": "^14.2.0",
     "pinia": "^3.0.4",
+    "three": "^0.186.1",
+    "urdf-loader": "^0.13.1",
     "vue": "^3.5.32",
     "vue-router": "^5.0.4"
   },

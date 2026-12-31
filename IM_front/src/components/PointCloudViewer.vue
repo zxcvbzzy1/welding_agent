@@ -448,6 +448,7 @@ onBeforeUnmount(() => {
 }
 
 .viewer-reset {
+  flex: 0 0 auto;
   padding: 4px 9px;
   color: #e9f1ff;
   font-size: 11px;

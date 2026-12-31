@@ -133,7 +133,7 @@ async function loadSimulation() {
     playing.value = true
     drawTrajectory()
     if (robot && !loading.value) resetView()
-  } catch (err) {
+  } catch {
     if (!disposed && sequence === fetchSequence && !fetchAbort.signal.aborted) dataError.value = '仿真读取失败，请重试或重新生成仿真。'
   } finally { if (!disposed && sequence === fetchSequence) dataLoading.value = false }
 }

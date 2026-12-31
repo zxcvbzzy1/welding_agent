@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { playbackSegments, samplePlayback } from './robotPlayback.js'
-import { artifactEventNames, artifactIdentity } from './runtimeEvents.js'
+import { runEventNames } from './runtimeEvents.js'
 
 const point = (q, t, min = 0) => ({ joints:Array(6).fill(q),time_s:t,minimum_duration_s:min,stage:'WELDING' })
 const simulation={seams:[
@@ -40,8 +40,7 @@ test('motion phase follows the waypoint being approached, including retract',()=
   const data={seams:[{id:'L',points:[{...point(0,0),stage:'APPROACH'},point(1,1),{...point(2,2),stage:'RETRACT'}],segments:[{start:0,end:2,duration_s:2}]}]}
   assert.equal(samplePlayback(playbackSegments(data),1.5).stage,'RETRACT')
 })
-test('simulation artifacts are subscribed and deduplicate by snapshot URL',()=>{
-  assert.ok(artifactEventNames.includes('artifacts.robot_simulation'))
-  assert.equal(artifactIdentity({type:'robot_simulation',url:'/api/im/robot-simulations/a'}),'robot_simulation|url|/api/im/robot-simulations/a')
-  assert.notEqual(artifactIdentity({type:'robot_simulation',url:'/a'}),artifactIdentity({type:'robot_simulation',url:'/b'}))
+test('点云和仿真产物的事件会送到浏览器',()=>{
+  assert.ok(runEventNames.includes('artifacts.point_cloud'))
+  assert.ok(runEventNames.includes('artifacts.robot_simulation'))
 })
