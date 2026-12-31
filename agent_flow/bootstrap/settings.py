@@ -110,6 +110,34 @@ class KnowledgeSettings(Section):
     embedding: EmbeddingSettings = EmbeddingSettings()
 
 
+class CameraSettings(Section):
+    """相机微服务，代码在 camera_serve。"""
+
+    base_url: str = "http://10.42.0.1:7899"
+    # 有多台相机时指定序列号，留空时使用发现的第一台。
+    serial_number: str = ""
+
+
+class RobotSettings(Section):
+    ip: str = "192.168.58.2"
+
+
+class WeldServiceSettings(Section):
+    """提取焊缝和仿真轨迹的计算服务。"""
+
+    url: str = "http://100.82.31.1:18800"
+    # 等待一次计算的最长秒数。
+    timeout: float = Field(default=3600, gt=0)
+
+
+class WeldingSettings(Section):
+    camera: CameraSettings = CameraSettings()
+    robot: RobotSettings = RobotSettings()
+    service: WeldServiceSettings = WeldServiceSettings()
+    # 除工作目录外，允许展示这些目录里的点云。
+    point_cloud_roots: list[Path] = []
+
+
 class LangfuseSettings(Section):
     base_url: str = ""
     public_key: str = ""
@@ -129,6 +157,7 @@ class Settings(Section):
     memory: MemorySettings = MemorySettings()
     knowledge: KnowledgeSettings = KnowledgeSettings()
     training: TrainingSettings = TrainingSettings()
+    welding: WeldingSettings = WeldingSettings()
     langfuse: LangfuseSettings = LangfuseSettings()
 
     @model_validator(mode="after")
@@ -169,6 +198,8 @@ class Settings(Section):
             "workspace": self.workspace.model_copy(update={
                 "root": path(self.workspace.root), "allowed_roots": [path(root) for root in self.workspace.allowed_roots]}),
             "storage": self.storage.model_copy(update={"root": path(self.storage.root)}),
+            "welding": self.welding.model_copy(update={
+                "point_cloud_roots": [path(root) for root in self.welding.point_cloud_roots]}),
         })
 
     def secrets(self) -> list[str]:

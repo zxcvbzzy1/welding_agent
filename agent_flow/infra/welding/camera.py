@@ -1,19 +1,11 @@
+"""相机微服务的 HTTP 客户端，服务端代码在 camera_serve。"""
 from __future__ import annotations
 
-import os
 from typing import Any
 from urllib.parse import quote, urlsplit, urlunsplit
 
 import httpx
 
-from domain.event import Event
-from domain.tool import Tool, Tool_respond
-from infra.config import bus, factory
-from infra.event_bind import On_bind
-from infra.tool.builtin.artifacts import InlineArtifactTool
-
-
-DEFAULT_CAMERA_SERVICE_BASE_URL = "http://10.42.0.1:7899"
 CONTROL_TIMEOUT_SECONDS = 15.0
 CAPTURE_TIMEOUT_SECONDS = 120.0
 
@@ -31,45 +23,6 @@ FIXED_POINT_CLOUD_PAYLOAD = {
 }
 
 
-def _empty_input_schema() -> dict[str, Any]:
-    return {
-        "type": "object",
-        "properties": {},
-        "additionalProperties": False,
-    }
-
-
-CAMERA_CAPTURE_2D = Tool(
-    name="camera_capture_2d",
-    description=(
-        "通过相机微服务采集一张 2D 图像。若相机尚未连接，工具会自动发现并连接相机；"
-        "采集成功后返回文件地址并在消息中自动展示图片卡片，不并重复调用‘inline_artifact’工具。"
-    ),
-    field="camera",
-    input_schema=_empty_input_schema(),
-)
-
-CAMERA_CAPTURE_DEPTH = Tool(
-    name="camera_capture_depth",
-    description=(
-        "通过相机微服务采集一张深度图。若相机尚未连接，工具会自动发现并连接相机；"
-        "深度图以 TIFF 文件保存，工具返回可下载地址。"
-    ),
-    field="camera",
-    input_schema=_empty_input_schema(),
-)
-
-CAMERA_CAPTURE_POINT_CLOUD = Tool(
-    name="camera_capture_point_cloud",
-    description=(
-        "通过相机微服务采集完整纹理点云，并自动展示可交互点云预览。"
-        "采集参数固定为最高表面平滑、噪声去除、离群点去除和边缘保留质量。"
-    ),
-    field="camera",
-    input_schema=_empty_input_schema(),
-)
-
-
 class CameraToolError(RuntimeError):
     pass
 
@@ -85,21 +38,13 @@ class CameraHttpClient:
 
     def __init__(
         self,
-        base_url: str | None = None,
-        preferred_serial_number: str | None = None,
+        base_url: str,
+        preferred_serial_number: str = "",
         *,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
-        self.base_url = self._normalize_base_url(
-            base_url
-            if base_url is not None
-            else os.getenv("CAMERA_SERVICE_BASE_URL", DEFAULT_CAMERA_SERVICE_BASE_URL)
-        )
-        self.preferred_serial_number = (
-            preferred_serial_number
-            if preferred_serial_number is not None
-            else os.getenv("CAMERA_SERIAL_NUMBER", "")
-        ).strip()
+        self.base_url = self._normalize_base_url(base_url)
+        self.preferred_serial_number = preferred_serial_number.strip()
         self._transport = transport
 
     async def capture(self, kind: str) -> dict[str, Any]:
@@ -279,123 +224,3 @@ class CameraHttpClient:
             raise CameraToolError("相机微服务地址不能包含用户名或密码")
         path = parsed.path.rstrip("/")
         return urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
-
-
-def _point_cloud_file(files: dict[str, Any]) -> tuple[str, str]:
-    for key in (
-        "transformed_textured_point_cloud",
-        "transformed_point_cloud",
-        "textured_point_cloud",
-        "point_cloud",
-    ):
-        path = files.get(key)
-        if path:
-            return key, str(path)
-    return "", ""
-
-
-async def _publish_capture_artifact(
-    *,
-    agent_id: str,
-    kind: str,
-    result: dict[str, Any],
-) -> None:
-    files = result.get("files") or {}
-    file_urls = result.get("file_urls") or {}
-    common_metadata = {
-        "capture_id": result.get("capture_id", ""),
-        "captured_at": result.get("captured_at", ""),
-    }
-    arguments: dict[str, Any] | None = None
-
-    if kind == "2d" and file_urls.get("image_2d"):
-        arguments = {
-            "agent_id": agent_id,
-            "artifact_type": "image",
-            "image": {
-                "title": "相机 2D 图像",
-                "url": file_urls["image_2d"],
-                "alt": "相机采集的 2D 图像",
-                "mime_type": "image/png",
-                "metadata": {
-                    **common_metadata,
-                    "file_path": files.get("image_2d", ""),
-                },
-            },
-        }
-    elif kind == "point-cloud":
-        file_type, file_path = _point_cloud_file(files)
-        url = file_urls.get(file_type) if file_type else ""
-        if url:
-            stats = result.get("point_cloud") or {}
-            arguments = {
-                "agent_id": agent_id,
-                "artifact_type": "point_cloud",
-                "point_cloud": {
-                    "title": "点云预览",
-                    "url": url,
-                    "source_label": file_path.rsplit("/", 1)[-1],
-                    "mime_type": "application/octet-stream",
-                    "point_count": stats.get("saved_points", 0),
-                    "metadata": {
-                        **common_metadata,
-                        "file_path": file_path,
-                        "file_type": file_type,
-                        "point_cloud": stats,
-                    },
-                },
-            }
-
-    if arguments is None:
-        return
-    payload = InlineArtifactTool().build_event_payload(arguments)
-    await bus.publish(Event(payload["event_name"], payload=payload))
-
-
-async def _capture(tool_name: str, kind: str, **kwargs: Any) -> Event:
-    agent_id = str(kwargs.get("agent_id", ""))
-    try:
-        result = await CameraHttpClient().capture(kind)
-        await _publish_capture_artifact(
-            agent_id=agent_id,
-            kind=kind,
-            result=result,
-        )
-    except Exception as exc:
-        respond = Tool_respond(
-            agent_id=agent_id,
-            name=tool_name,
-            success=False,
-            respond=f"相机采集失败: {exc}",
-        )
-        return factory.tool(tool_name).failed(respond)
-
-    respond = Tool_respond(
-        agent_id=agent_id,
-        name=tool_name,
-        success=True,
-        respond=result,
-    )
-    return factory.tool(tool_name).succeeded(respond)
-
-
-on_tool = On_bind()
-factory._build_and_register_list(
-    [CAMERA_CAPTURE_2D, CAMERA_CAPTURE_DEPTH, CAMERA_CAPTURE_POINT_CLOUD],
-    bus,
-)
-
-
-@on_tool.on(factory.tool("camera_capture_2d").called())
-async def camera_capture_2d(**kwargs: Any) -> Event:
-    return await _capture("camera_capture_2d", "2d", **kwargs)
-
-
-@on_tool.on(factory.tool("camera_capture_depth").called())
-async def camera_capture_depth(**kwargs: Any) -> Event:
-    return await _capture("camera_capture_depth", "depth", **kwargs)
-
-
-@on_tool.on(factory.tool("camera_capture_point_cloud").called())
-async def camera_capture_point_cloud(**kwargs: Any) -> Event:
-    return await _capture("camera_capture_point_cloud", "point-cloud", **kwargs)

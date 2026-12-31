@@ -6,7 +6,7 @@ from typing import Any
 
 from domain.tool import ASK_USER_TOOL
 
-DEFAULT_FIELDS = ["system", "search", "memory", "write_agent", "human"]
+DEFAULT_FIELDS = ["system", "search", "memory", "write_agent", "human", "robot", "camera"]
 AGENT_FIELDS = ["system", "human"]
 # 达到 100 条时归纳较早的反馈，完整保留最新 10 条。
 TOOL_OUTPUT_STRATEGY = {"pipeline": [{"type": "compact_history", "threshold": 100, "keep_recent": 10}]}

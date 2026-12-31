@@ -26,6 +26,11 @@ class ToolRegistry:
     def get(self, name: str) -> ToolBinding | None:
         return self._bindings.get(name)
 
+    def always_confirm(self, name: str) -> bool:
+        """每次执行前都必须由用户确认，会话的任何设置都不能跳过。用于真实设备的运动。"""
+        binding = self.get(name)
+        return binding is not None and bool(binding.tool.metadata.get("require_human_confirm"))
+
     def approval_configurable(self, name: str) -> bool:
         """能不能放进会话的审批名单。"""
         binding = self.get(name)

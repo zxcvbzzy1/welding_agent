@@ -6,8 +6,8 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from ..linear_motion import FairinoLinearMotion
 from .io import positive, vector
-from ..openvla_motion import FairinoLinearMotion
 
 
 def load_seam(trajectory_path, seam_id):
@@ -136,7 +136,7 @@ def execute_seam(trajectory_path, seam_id, tool_id, *, vel=5.0, dry_run=True,
                 raise ValueError("机器人尚未到接近点：位置/姿态误差必须 <= 2 mm / 2 degree")
             # The APPROACH point has already been reached; do not perform an
             # unplanned move from an arbitrary current pose to the workpiece.
-            for point_index, waypoint in enumerate(waypoints[1:], 1):
+            for point_index, waypoint in enumerate(waypoints[1:], 1):  # noqa: B007 出错时用来报告位置
                 if cancel_event is not None and cancel_event.is_set():
                     stage = "CANCELLED"
                     raise RuntimeError("轨迹执行已取消，停止发送后续点")

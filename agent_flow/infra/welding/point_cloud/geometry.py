@@ -1,7 +1,7 @@
 """Paper-inspired local RANSAC, supported plane intersections and poses."""
 
-from dataclasses import dataclass
 import warnings
+from dataclasses import dataclass
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -130,7 +130,7 @@ def fit_planes(points, count=None, *, seed=0, iterations=100, threshold=2.0, max
     distances = np.column_stack([plane.distances(points) for plane in planes])
     labels = distances.argmin(axis=1)
     refined = []
-    for index, plane in enumerate(planes):
+    for index, _ in enumerate(planes):
         cloud = points[(labels == index) & (distances[:, index] <= threshold)]
         if len(cloud) < minimum:
             continue

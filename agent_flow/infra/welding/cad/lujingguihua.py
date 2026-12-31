@@ -1,7 +1,7 @@
-import numpy as np
 import matplotlib.pyplot as plt
-from mpl_toolkits.mplot3d import Axes3D
-from scipy.interpolate import splprep, splev
+import numpy as np
+from scipy.interpolate import splev, splprep
+
 
 def create_smooth_transition(p_start, p_mid, p_end, num_points=50):
     """生成三点之间的平滑过渡曲线 (用于空走或拐角过渡)"""
@@ -100,12 +100,12 @@ if __name__ == '__main__':
 
     # 设置特定视角的视图参数，确保能清晰看到三个面和死角
     ax.view_init(elev=25, azim=45)
-    
+
     # 锁定坐标轴比例，防止模型变形
     ax.set_xlim([0, 10])
     ax.set_ylim([0, 10])
     ax.set_zlim([0, 10])
-    
+
     # 轴标签设置
     ax.set_xlabel('X Axis (Wall 1)')
     ax.set_ylabel('Y Axis (Wall 2)')

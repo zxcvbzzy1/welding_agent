@@ -1,7 +1,7 @@
-import numpy as np
 import matplotlib.pyplot as plt
-from mpl_toolkits.mplot3d import Axes3D
-from scipy.interpolate import splprep, splev
+import numpy as np
+from scipy.interpolate import splev, splprep
+
 
 # --- RRT* 节点与核心类 (保持不变) ---
 class Node:
@@ -58,7 +58,7 @@ class RRTStar3D:
         return [i for i in range(len(dlist)) if dlist[i] <= self.search_radius]
 
     def plan(self):
-        for i in range(self.max_iter):
+        for _ in range(self.max_iter):
             rnd_node = self.get_random_node()
             nearest_ind = self.get_nearest_node_index(rnd_node)
             nearest_node = self.node_list[nearest_ind]
@@ -66,7 +66,7 @@ class RRTStar3D:
 
             if not self.check_collision(nearest_node, new_node):
                 near_inds = self.get_near_nodes(new_node)
-                
+
                 min_cost = new_node.cost
                 best_parent = nearest_node
                 for idx in near_inds:
@@ -76,7 +76,7 @@ class RRTStar3D:
                         if cost < min_cost:
                             min_cost = cost
                             best_parent = near_node
-                
+
                 new_node.cost = min_cost
                 new_node.parent = best_parent
                 self.node_list.append(new_node)
@@ -110,7 +110,7 @@ def smooth_path_bspline(path, num_points=200):
     diffs = np.linalg.norm(np.diff(path, axis=0), axis=1)
     mask = np.concatenate(([True], diffs > 1e-5))
     path_filtered = path[mask]
-    
+
     # 3阶样条曲线至少需要 4 个控制点
     if len(path_filtered) < 4:
         return path_filtered
@@ -119,11 +119,11 @@ def smooth_path_bspline(path, num_points=200):
     # s (平滑因子): s=0 表示严格插值经过每个点，s>0 允许在拐角处进行近似平滑以减少曲率。
     # 对于焊接来说，可以适当放大 s 以得到更圆滑的过渡，但需要注意平滑后不要撞到障碍物。
     tck, u = splprep([path_filtered[:,0], path_filtered[:,1], path_filtered[:,2]], s=2.0, k=3)
-    
+
     # 3. 在曲线上重新采样更密集的点 (num_points)
     u_new = np.linspace(0, 1, num_points)
     x_new, y_new, z_new = splev(u_new, tck)
-    
+
     return np.vstack((x_new, y_new, z_new)).T
 
 if __name__ == '__main__':
@@ -156,7 +156,7 @@ if __name__ == '__main__':
     if path is not None:
         print("执行轨迹平滑...")
         smoothed_path = smooth_path_bspline(path)
-        
+
         # 绘制对比图
         ax.plot(path[:,0], path[:,1], path[:,2], color='gray', linestyle='--', linewidth=2, label='Original RRT* Path')
         ax.plot(smoothed_path[:,0], smoothed_path[:,1], smoothed_path[:,2], color='blue', linewidth=3, label='Smoothed Path (B-Spline)')

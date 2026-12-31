@@ -23,12 +23,16 @@ def _parse(items: Iterable[dict[str, Any]]) -> tuple[Permission, ...]:
 
 class PermissionService:
     def __init__(self, repository: PermissionRepository, confirmations: HumanConfirmationService,
-                 configurable: Callable[[str], bool]):
-        """configurable 判断一个工具能不能设置审批，没有登记的工具也不能。"""
+                 configurable: Callable[[str], bool], always_confirm: Callable[[str], bool] = lambda name: False):
+        """configurable 判断一个工具能不能设置审批，没有登记的工具也不能。always_confirm 判断是不是每次都必须确认。"""
         self._repository, self._confirmations, self._configurable = repository, confirmations, configurable
+        self._always_confirm = always_confirm
 
     async def judge(self, agent: Agent, tool: str, decision: ReviewDecision) -> ReviewDecision:
         """按会话的设置调整审核结果。每次都重新读取，修改以后立即生效。"""
+        if decision.verdict == "ask" and self._always_confirm(tool):
+            # 不带范围，所以只能允许这一次。
+            return ReviewDecision("ask", decision.reason)
         if not agent.run.conversation_id:
             return decision
         return (await self._access(agent.run.conversation_id)).judge(tool, decision)
@@ -57,8 +61,8 @@ class PermissionService:
         """同一次运行里正在等待、现在已经允许的操作不用再逐个确认。"""
         access = await self._access(conversation_id)
         for item in await self._confirmations.list_pending(run_id):
-            # 提问和创建方案要用户给出内容，不能自动通过。
-            if item["kind"] != "approval":
+            # 提问和创建方案要用户给出内容，真实设备的运动每次都要确认，都不能自动通过。
+            if item["kind"] != "approval" or self._always_confirm(item["tool_name"]):
                 continue
             decision = ReviewDecision("ask", permissions=_parse(item.get("permissions") or ()))
             if access.judge(item["tool_name"], decision).verdict == "allow":

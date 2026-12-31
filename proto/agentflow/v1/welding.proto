@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package agentflow.v1;
+
+option go_package = "agenthub/gen/agentflow/v1;agentflowv1";
+
+// WeldingService 读取焊接工具展示过的点云和机械臂仿真。owner_id 不符时按不存在处理。
+service WeldingService {
+  rpc DownloadPointCloud(DownloadPointCloudRequest) returns (stream DownloadPointCloudResponse);
+  rpc DownloadRobotSimulation(DownloadRobotSimulationRequest) returns (stream DownloadRobotSimulationResponse);
+}
+
+message DownloadPointCloudRequest {
+  string owner_id = 1;
+  string point_cloud_id = 2;
+}
+
+message DownloadPointCloudResponse {
+  oneof item {
+    string name = 1;  // 最先发送
+    bytes chunk = 2;
+    string sha256 = 3;  // 最后发送
+  }
+}
+
+message DownloadRobotSimulationRequest {
+  string owner_id = 1;
+  string simulation_id = 2;
+}
+
+message DownloadRobotSimulationResponse {
+  oneof item {
+    string name = 1;  // 最先发送
+    bytes chunk = 2;  // JSON 文件的内容
+    string sha256 = 3;  // 最后发送
+  }
+}

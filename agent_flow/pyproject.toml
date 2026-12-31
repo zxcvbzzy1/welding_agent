@@ -20,7 +20,7 @@ layers = ["bootstrap", "rpc | infra", "application", "domain"]
 name = "领域层只使用标准库和 pydantic"
 type = "forbidden"
 source_modules = ["domain"]
-forbidden_modules = ["agents", "bashlex", "docx", "grpc", "httpx", "langfuse", "numpy", "openai", "PIL", "pymongo", "pypdf", "redis", "yaml", "gen"]
+forbidden_modules = ["agents", "bashlex", "docx", "grpc", "httpx", "langfuse", "matplotlib", "numpy", "openai", "PIL", "pymongo", "pypdf", "redis", "scipy", "trimesh", "yaml", "gen"]
 
 [[tool.importlinter.contracts]]
 name = "领域层的各个包互不依赖，共用的信息放在 Ctx"
@@ -37,7 +37,7 @@ forbidden_modules = ["domain.agent", "domain.context", "domain.knowledge", "doma
 name = "应用层不使用第三方客户端"
 type = "forbidden"
 source_modules = ["application"]
-forbidden_modules = ["agents", "bashlex", "docx", "grpc", "httpx", "langfuse", "numpy", "openai", "PIL", "pymongo", "pypdf", "redis", "yaml", "gen"]
+forbidden_modules = ["agents", "bashlex", "docx", "grpc", "httpx", "langfuse", "matplotlib", "numpy", "openai", "PIL", "pymongo", "pypdf", "redis", "scipy", "trimesh", "yaml", "gen"]
 
 [[tool.importlinter.contracts]]
 name = "rpc 只调用应用层，不直接使用领域对象"
@@ -53,7 +53,7 @@ source_modules = ["infra"]
 forbidden_modules = [
     "application.catalog", "application.contexts", "application.deployments", "application.events", "application.execution",
     "application.knowledge", "application.memory", "application.metrics", "application.permissions", "application.runs", "application.tooling",
-    "application.training", "application.workspaces", "gen", "grpc"]
+    "application.training", "application.welding", "application.workspaces", "gen", "grpc"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
@@ -66,6 +66,6 @@ name = "Langfuse 只在 infra.observability 使用"
 type = "forbidden"
 source_modules = [
     "infra.agents_sdk", "infra.deploy", "infra.files", "infra.jev", "infra.json_protocol", "infra.knowledge", "infra.llm",
-    "infra.memory", "infra.persistence", "infra.runtime", "infra.shell", "infra.skills", "infra.storage", "rpc"]
+    "infra.memory", "infra.persistence", "infra.runtime", "infra.shell", "infra.skills", "infra.storage", "infra.welding", "rpc"]
 forbidden_modules = ["langfuse", "openinference"]
 allow_indirect_imports = true

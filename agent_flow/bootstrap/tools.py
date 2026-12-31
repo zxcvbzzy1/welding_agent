@@ -27,28 +27,31 @@ from application.tooling.builtin.deploy import deploy_tool
 from application.tooling.builtin.diff_editor import diff_editor_tool
 from application.tooling.builtin.file import file_tool
 from application.tooling.builtin.knowledge import read_knowledge_tool, search_knowledge_tool
+from application.tooling.builtin.welding import welding_tools
 from application.tooling.registry import ToolRegistry
 from application.workspaces.edits import FileEditService
+from bootstrap.welding import Welding
 from domain.skill.retriever import BaseSkillRetriever
 
 
 def register_tools(registry: ToolRegistry, *, shell: Shell, files: WorkFiles, skills: BaseSkillRetriever,
                    edits: FileEditService, deployments: DeploymentService, executor: AgentExecutionService,
                    confirmations: HumanConfirmationService, memory: MemoryCommandService, delegation: DelegationService,
-                   knowledge: KnowledgeRetriever) -> None:
+                   knowledge: KnowledgeRetriever, welding: Welding) -> None:
     for binding in (
             bash_tool(shell),
             file_tool(files),
             recall_skill_tool(skills),
             diff_editor_tool(edits),
             deploy_tool(deployments),
-            inline_artifact_tool(),
+            inline_artifact_tool(welding.previews),
             load_images_tool(executor),
             ask_user_tool(confirmations),
             manage_memory_tool(memory),
             delegate_agent_tool(delegation),
             search_knowledge_tool(knowledge),
-            read_knowledge_tool(knowledge)):
+            read_knowledge_tool(knowledge),
+            *welding_tools(welding.camera, welding.robot, welding.planner, welding.previews)):
         registry.add(binding)
     # 可以分配给新智能体的工具从前面已经登记的里面选。
     registry.add(create_agent_tool(confirmations, registry.tools()))

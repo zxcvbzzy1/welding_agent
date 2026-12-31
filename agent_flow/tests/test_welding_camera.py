@@ -1,3 +1,4 @@
+"""相机微服务的客户端。"""
 from __future__ import annotations
 
 import json
@@ -5,7 +6,7 @@ import json
 import httpx
 import pytest
 
-from infra.tool.builtin import camera
+from infra.welding import camera
 
 
 def _capture_payload(file_type: str, path: str, *, point_cloud=None):
@@ -17,7 +18,6 @@ def _capture_payload(file_type: str, path: str, *, point_cloud=None):
     }
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("kind", "route", "file_type", "path"),
     [
@@ -71,7 +71,6 @@ async def test_capture_reuses_connected_camera_and_builds_file_urls(
         assert requests[-1].content == b""
 
 
-@pytest.mark.asyncio
 async def test_capture_auto_connects_preferred_camera():
     requests = []
 
@@ -112,7 +111,6 @@ async def test_capture_auto_connects_preferred_camera():
     ]
 
 
-@pytest.mark.asyncio
 async def test_capture_uses_first_camera_without_preference():
     connected_serials = []
 
@@ -139,7 +137,6 @@ async def test_capture_uses_first_camera_without_preference():
     assert connected_serials == ["first"]
 
 
-@pytest.mark.asyncio
 async def test_capture_reports_missing_preferred_camera():
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/api/v1/cameras/current":
@@ -156,7 +153,6 @@ async def test_capture_reports_missing_preferred_camera():
         await client.capture("2d")
 
 
-@pytest.mark.asyncio
 async def test_capture_reports_no_discovered_camera_and_http_detail():
     def no_camera_handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/api/v1/cameras/current":
@@ -181,7 +177,6 @@ async def test_capture_reports_no_discovered_camera_and_http_detail():
         await client.capture("2d")
 
 
-@pytest.mark.asyncio
 async def test_capture_reports_timeout():
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("timed out", request=request)
@@ -192,66 +187,3 @@ async def test_capture_reports_timeout():
     )
     with pytest.raises(camera.CameraToolError, match="相机服务响应超时"):
         await client.capture("2d")
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("kind", "expected_event"),
-    [("2d", "artifacts.image"), ("point-cloud", "artifacts.point_cloud")],
-)
-async def test_capture_publishes_preview_artifact(monkeypatch, kind, expected_event):
-    events = []
-
-    class RecordingBus:
-        async def publish(self, event):
-            events.append(event)
-            return []
-
-    monkeypatch.setattr(camera, "bus", RecordingBus())
-    stats = {
-        "original_points": 20,
-        "saved_points": 20,
-        "max_points": 0,
-        "transformed": False,
-    }
-    result = _capture_payload(
-        "image_2d" if kind == "2d" else "textured_point_cloud",
-        "captures/a/image.png" if kind == "2d" else "captures/a/cloud.ply",
-        point_cloud=stats if kind == "point-cloud" else None,
-    )
-    result["file_urls"] = {
-        "image_2d" if kind == "2d" else "textured_point_cloud": (
-            "http://camera.test/api/v1/files/captures/a/image.png"
-            if kind == "2d"
-            else "http://camera.test/api/v1/files/captures/a/cloud.ply"
-        )
-    }
-
-    await camera._publish_capture_artifact(
-        agent_id="camera-agent",
-        kind=kind,
-        result=result,
-    )
-
-    assert len(events) == 1
-    assert events[0].name == expected_event
-    assert events[0].payload["artifact"]["url"].startswith("http://camera.test/")
-    if kind == "point-cloud":
-        assert events[0].payload["artifact"]["point_count"] == 20
-
-
-@pytest.mark.asyncio
-async def test_tool_handler_returns_failed_event(monkeypatch):
-    async def fail_capture(self, kind):
-        raise camera.CameraToolError("service unavailable")
-
-    monkeypatch.setattr(camera.CameraHttpClient, "capture", fail_capture)
-    event = await camera._capture(
-        "camera_capture_depth",
-        "depth",
-        agent_id="camera-agent",
-    )
-
-    assert event.name.endswith(".failed")
-    assert event.payload.success is False
-    assert "service unavailable" in event.payload.respond

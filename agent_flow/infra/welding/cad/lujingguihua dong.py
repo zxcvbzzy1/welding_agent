@@ -1,8 +1,8 @@
-import numpy as np
 import matplotlib.pyplot as plt
-from mpl_toolkits.mplot3d import Axes3D
+import numpy as np
 from matplotlib.animation import FuncAnimation
-from scipy.interpolate import splprep, splev
+from scipy.interpolate import splev, splprep
+
 
 def create_smooth_transition(p_start, p_mid, p_end, num_points=50):
     """生成三点之间的平滑过渡曲线"""
@@ -17,14 +17,14 @@ if __name__ == '__main__':
     home_pos = np.array([6, 6, 8])
     approach_1 = np.array([8, 0, 2])
     weld1_start = np.array([8, 0, 0])
-    weld1_end = np.array([0.5, 0, 0]) 
+    weld1_end = np.array([0.5, 0, 0])
     corner_via = np.array([0.2, 0.2, 0.2])
     weld2_start = np.array([0, 0.5, 0])
     weld2_end = np.array([0, 8, 0])
     air_via = np.array([3, 3, 6])
     approach_3 = np.array([0, 0, 8])
     weld3_start = np.array([0, 0, 7.5])
-    weld3_end = np.array([0, 0, 0.5]) 
+    weld3_end = np.array([0, 0, 0.5])
     retract_3 = np.array([1, 1, 1.5])
 
     # 生成各段轨迹并拼接
@@ -40,7 +40,7 @@ if __name__ == '__main__':
 
     # 核心：将所有离散的轨迹段按顺序拼成一个完整的连续时间序列数组
     full_path = np.vstack((
-        path_approach1, path_plunge1, path_weld1, path_corner, 
+        path_approach1, path_plunge1, path_weld1, path_corner,
         path_weld2, path_air_transfer, path_plunge3, path_weld3, path_return
     ))
 
@@ -58,7 +58,7 @@ if __name__ == '__main__':
 
     # 绘制一条淡淡的灰色底线作为参考
     ax.plot(full_path[:,0], full_path[:,1], full_path[:,2], color='gray', linestyle=':', alpha=0.5)
-    
+
     # 初始化动画元素：一条不断生长的轨迹线，和一个代表焊枪 TCP 的红点
     trajectory_line, = ax.plot([], [], [], color='red', linewidth=3, label='TCP Trajectory')
     tcp_point, = ax.plot([], [], [], marker='o', color='darkred', markersize=8, label='Welding Gun (TCP)')
@@ -80,17 +80,17 @@ if __name__ == '__main__':
     def update(frame):
         # 截取从 0 到当前帧的数据点
         current_path = full_path[:frame]
-        
+
         # 更新尾迹线
         if len(current_path) > 0:
             trajectory_line.set_data(current_path[:, 0], current_path[:, 1])
             trajectory_line.set_3d_properties(current_path[:, 2])
-            
+
             # 更新 TCP 当前位置点
             current_pos = current_path[-1]
             tcp_point.set_data([current_pos[0]], [current_pos[1]])
             tcp_point.set_3d_properties([current_pos[2]])
-            
+
         return trajectory_line, tcp_point
 
     # 创建动画：frames 为总数据点数，interval 控制播放速度 (毫秒)

@@ -2,17 +2,15 @@
 
 import csv
 import json
-from pathlib import Path
 import shutil
+from pathlib import Path
 from threading import Lock
-from uuid import uuid4
 
 import numpy as np
 
 from .geometry import extract_segments, fit_planes, plan_seam_pose
 from .io import positive, prepare_cloud, read_point_cloud, vector
 
-TEMP_DIR = Path(__file__).resolve().parents[4] / "temp" / "point_cloud_welding"
 RENDER_LOCK = Lock()
 PAPER_CORRECTIONS = [
     "Local-neighbor RANSAC and centroid refitting follow the paper's core method.",
@@ -28,7 +26,7 @@ def extract_weld_seams(point_cloud_path: str, model_type: str = "auto", input_fr
                        approach_distance_mm=10.0, retract_distance_mm=10.0,
                        tcp_rotation_offset_deg=(0, 0, 0), ransac_iterations=100,
                        plane_distance_threshold_mm=2.0, seed=0,
-                       max_planes=20, min_seam_length_mm=3.0, max_gap_mm=None):
+                       max_planes=20, min_seam_length_mm=3.0, max_gap_mm=None, output_dir):
     if model_type not in {"auto", "three_plane", "h_section", "square_tube"}:
         raise ValueError("model_type 只支持 auto 或已弃用的旧类别")
     min_seam_length_mm = positive(min_seam_length_mm, "min_seam_length_mm")
@@ -64,21 +62,7 @@ def extract_weld_seams(point_cloud_path: str, model_type: str = "auto", input_fr
     seams, intersection_quality = extract_segments(
         planes, points, threshold=parameters["plane_distance_threshold_mm"],
         min_length=parameters["min_seam_length_mm"], max_gap=parameters["max_gap_mm"])
-    for seam in seams:
-        try:
-            if viewpoint is None:
-                raise ValueError("未提供相机位置，仅输出焊缝几何；姿态生成需要 camera_position_base")
-            geometry_quality = seam["quality"]
-            seam.update(plan_seam_pose(
-                seam, planes, points, viewpoint,
-                **{name: parameters[name] for name in (
-                    "sample_step_mm", "posture_width_mm", "approach_distance_mm",
-                    "retract_distance_mm", "tcp_rotation_offset_deg")},
-            ))
-            seam["quality"] = {**geometry_quality, **seam["quality"]}
-        except ValueError as exc:
-            seam.update({"executable": False, "poses": [], "waypoints": [],
-                         "quality": {**seam.get("quality", {}), "orientation_error": str(exc)}})
+    _plan_poses(seams, planes, points, viewpoint, parameters)
     document = {
         "schema_version": 1, "frame": "robot_base",
         "units": {"position": "mm", "angle": "degree"},
@@ -94,7 +78,43 @@ def extract_weld_seams(point_cloud_path: str, model_type: str = "auto", input_fr
         "paper": {"doi": "10.1016/j.rcim.2022.102433", "corrections_and_extensions": PAPER_CORRECTIONS},
         "seams": seams,
     }
-    destination = TEMP_DIR / uuid4().hex
+    destination = Path(output_dir)
+    _write_outputs(destination, document, points, seams, viewpoint)
+    image_path = str(destination / "seams.png")
+    return {
+        "trajectory_path": str(destination / "trajectory.json"), "csv_path": str(destination / "trajectory.csv"),
+        "image_path": image_path, "frame": "robot_base", "seam_count": len(seams),
+        "executable_seam_count": sum(seam["executable"] for seam in seams),
+        "warnings": notices, "intersection_quality": intersection_quality,
+        "point_count": sum(len(seam["waypoints"]) for seam in seams), "statistics": statistics,
+        "seams": [{key: seam[key] for key in ("id", "start", "end", "length_mm", "executable", "quality")} for seam in seams],
+        "inline_artifact_arguments": {"artifact_type": "image", "image": {
+            "title": "点云焊缝提取与轨迹预览", "file_path": image_path,
+            "alt": "点云、焊缝编号、运动方向与接近点", "mime_type": "image/png"}},
+    }
+
+
+def _plan_poses(seams, planes, points, viewpoint, parameters):
+    """计算不出姿态的焊缝保留几何结果，标记为不可执行。"""
+    for seam in seams:
+        try:
+            if viewpoint is None:
+                raise ValueError("未提供相机位置，仅输出焊缝几何；姿态生成需要 camera_position_base")
+            geometry_quality = seam["quality"]
+            seam.update(plan_seam_pose(
+                seam, planes, points, viewpoint,
+                **{name: parameters[name] for name in (
+                    "sample_step_mm", "posture_width_mm", "approach_distance_mm",
+                    "retract_distance_mm", "tcp_rotation_offset_deg")},
+            ))
+            seam["quality"] = {**geometry_quality, **seam["quality"]}
+        except ValueError as exc:
+            seam.update({"executable": False, "poses": [], "waypoints": [],
+                         "quality": {**seam.get("quality", {}), "orientation_error": str(exc)}})
+
+
+def _write_outputs(destination, document, points, seams, viewpoint):
+    """全部写完以后才改成正式的目录名。"""
     staging = destination.with_name(f".{destination.name}.tmp")
     staging.mkdir(parents=True)
     try:
@@ -111,18 +131,6 @@ def extract_weld_seams(point_cloud_path: str, model_type: str = "auto", input_fr
     except Exception:
         shutil.rmtree(staging, ignore_errors=True)
         raise
-    image_path = str(destination / "seams.png")
-    return {
-        "trajectory_path": str(destination / "trajectory.json"), "csv_path": str(destination / "trajectory.csv"),
-        "image_path": image_path, "frame": "robot_base", "seam_count": len(seams),
-        "executable_seam_count": sum(seam["executable"] for seam in seams),
-        "warnings": notices, "intersection_quality": intersection_quality,
-        "point_count": sum(len(seam["waypoints"]) for seam in seams), "statistics": statistics,
-        "seams": [{key: seam[key] for key in ("id", "start", "end", "length_mm", "executable", "quality")} for seam in seams],
-        "inline_artifact_arguments": {"artifact_type": "image", "image": {
-            "title": "点云焊缝提取与轨迹预览", "file_path": image_path,
-            "alt": "点云、焊缝编号、运动方向与接近点", "mime_type": "image/png"}},
-    }
 
 
 def render_preview(points, seams, path, *, viewpoint=None):

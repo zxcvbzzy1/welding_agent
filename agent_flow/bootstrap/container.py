@@ -45,6 +45,7 @@ from bootstrap.models import build_models
 from bootstrap.observability import build_observer
 from bootstrap.settings import Settings
 from bootstrap.tools import register_tools
+from bootstrap.welding import build_welding
 from domain.skill.registry import SkillRegistry
 from domain.skill.retriever import BM25SkillRetriever
 from infra.deploy.files import LocalDeploymentFiles
@@ -96,7 +97,8 @@ class Container:
         self.registry = ToolRegistry()
         self.confirmations = HumanConfirmationService(self.runtime, self.events, self.runs)
         self.permissions = PermissionService(
-            MongoPermissions(self.store), self.confirmations, self.registry.approval_configurable)
+            MongoPermissions(self.store), self.confirmations, self.registry.approval_configurable,
+            self.registry.always_confirm)
         self.invoker = ToolInvoker(self.registry, self.events, self.confirmations, self.permissions, self.observer)
         self._build_catalog()
         self._build_workspaces()
@@ -121,6 +123,7 @@ class Container:
         self.edits = FileEditService(self.workspaces, storage)
         self.inputs = InputFileService(MongoInputFiles(self.store), LocalFileStore(self._data / "inputs"))
         self.deployments = DeploymentService(LocalDeploymentFiles(self._data / "deployments"), LocalServiceProcess)
+        self.welding = build_welding(self.settings.welding, self._data / "welding")
 
     def _build_memory(self) -> None:
         preferences = MongoMemorySettings(self.store)
@@ -156,7 +159,8 @@ class Container:
             self.registry, shell=LocalShell(self.settings.workspace.root), files=LocalWorkFiles(), skills=self.retriever,
             edits=self.edits, deployments=self.deployments, executor=executor, confirmations=self.confirmations,
             memory=MemoryCommandService(self.memory, self.runs),
-            delegation=DelegationService(assembler, executor, self.events, observer), knowledge=self.knowledge.retriever)
+            delegation=DelegationService(assembler, executor, self.events, observer), knowledge=self.knowledge.retriever,
+            welding=self.welding)
         coordinator = RunMemoryCoordinator(self.memory, self.runs, self.events)
         states = RunStates(self.runs, self.runtime, coordinator, snapshots, self.recorder)
         self.run_service = RunService(
@@ -178,7 +182,7 @@ class Container:
             answers=QuestionAnswerService(self.runs, self.inputs, self.confirmations),
             skills=self.skills, knowledge=self.knowledge.service, retriever=self.knowledge.retriever,
             memory=self.memory_management, performance=self.performance, training=self.training, workspaces=self.workspaces,
-            edits=self.edits, inputs=self.inputs, deployments=self.deployments)
+            edits=self.edits, inputs=self.inputs, deployments=self.deployments, previews=self.welding.previews)
 
     async def start(self) -> None:
         await asyncio.to_thread(self.agents.ensure_defaults)

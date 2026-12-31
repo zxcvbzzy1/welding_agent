@@ -21,6 +21,7 @@ from application.permissions import PermissionService
 from application.runs.answers import QuestionAnswerService
 from application.runs.service import RunService
 from application.training.service import TrainingExportService
+from application.welding.previews import WeldingPreviews
 from application.workspaces.edits import FileEditService
 from application.workspaces.inputs import InputFileService
 from application.workspaces.service import WorkspaceService
@@ -33,6 +34,7 @@ from gen.agentflow.v1 import (
     run_pb2_grpc,
     skill_pb2_grpc,
     training_pb2_grpc,
+    welding_pb2_grpc,
     workspace_pb2_grpc,
 )
 from rpc.catalog import CatalogServicer
@@ -44,6 +46,7 @@ from rpc.permissions import PermissionServicer
 from rpc.runs import RunServicer
 from rpc.skills import SkillServicer
 from rpc.training import TrainingServicer
+from rpc.welding import WeldingServicer
 from rpc.workspaces import WorkspaceServicer
 
 STOP_GRACE = 5
@@ -76,6 +79,7 @@ class Services:
     edits: FileEditService
     inputs: InputFileService
     deployments: DeploymentService
+    previews: WeldingPreviews
 
 
 @dataclass(frozen=True)
@@ -107,6 +111,7 @@ class RpcServer:
         permission_pb2_grpc.add_PermissionServiceServicer_to_server(PermissionServicer(item.permissions), server)
         skill_pb2_grpc.add_SkillServiceServicer_to_server(SkillServicer(item.skills), server)
         training_pb2_grpc.add_TrainingServiceServicer_to_server(TrainingServicer(item.training), server)
+        welding_pb2_grpc.add_WeldingServiceServicer_to_server(WeldingServicer(item.previews), server)
         workspace_pb2_grpc.add_WorkspaceServiceServicer_to_server(
             WorkspaceServicer(item.workspaces, item.edits, item.inputs, item.deployments), server)
         health_pb2_grpc.add_HealthServicer_to_server(self._health, server)

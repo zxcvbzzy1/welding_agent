@@ -9,7 +9,7 @@ from typing import Any, Literal, Protocol
 from domain.ctx import ContextProvider, Ctx
 from domain.permission import Permission
 
-ToolField = Literal["system", "search", "memory", "human", "write_agent", "conversation"]
+ToolField = Literal["system", "search", "memory", "human", "write_agent", "conversation", "robot", "camera"]
 
 # 由系统决定是否提供的工具。组装智能体时按名称授予，所以名称放在这里。
 ASK_USER_TOOL = "ask_user"

@@ -1,12 +1,13 @@
-"""Point-cloud seam tool declaration and event binding, following system.py."""
+"""point_cloud_weld_seams 工具：从点云提取焊缝。"""
+from __future__ import annotations
 
-import asyncio
-from threading import Event as ThreadEvent
+from functools import partial
+from typing import Any
 
-from domain.event import Event
-from domain.tool import Tool, Tool_respond
-from infra.config import bus, factory
-from infra.event_bind import On_bind
+from application.ports.welding import SeamPlanner
+from application.tooling.binding import ToolBinding, ToolContext
+from application.tooling.builtin.welding.calls import declared, local_path, output_directory, run_cancellable
+from domain.tool import Tool, ToolError
 
 
 def _number(default, description, *, zero=False):
@@ -55,25 +56,16 @@ POINT_CLOUD_WELD_SEAMS = Tool(
     },
 )
 
-on_tool = On_bind()
-factory._build_and_register_list([POINT_CLOUD_WELD_SEAMS], bus)
 
-
-@on_tool.on(factory.tool("point_cloud_weld_seams").called())
-async def point_cloud_weld_seams(**kwargs) -> Event:
-    agent_id = kwargs.get("agent_id", "")
-    cancel = ThreadEvent()
+async def _handle(planner: SeamPlanner, context: ToolContext, arguments: dict[str, Any]) -> dict[str, Any]:
+    values = declared(POINT_CLOUD_WELD_SEAMS, arguments)
+    values["point_cloud_path"] = local_path(context, values.get("point_cloud_path"))
+    output = output_directory(context, "point_cloud")
     try:
-        from infra.tool.help.point_cloud_welding import extract_weld_seams
-
-        arguments = {key: kwargs[key] for key in POINT_CLOUD_WELD_SEAMS.input_schema["properties"] if key in kwargs}
-        response = await asyncio.to_thread(extract_weld_seams, cancel=cancel, **arguments)
-    except asyncio.CancelledError:
-        cancel.set()
-        raise
+        return await run_cancellable(lambda cancel: planner.extract_point_cloud(output, values, cancel))
     except Exception as exc:
-        return factory.tool("point_cloud_weld_seams").failed(Tool_respond(
-            agent_id=agent_id, name="point_cloud_weld_seams", success=False,
-            respond=f"点云焊缝提取失败: {exc}"))
-    return factory.tool("point_cloud_weld_seams").succeeded(Tool_respond(
-        agent_id=agent_id, name="point_cloud_weld_seams", success=True, respond=response))
+        raise ToolError(f"点云焊缝提取失败: {exc}") from exc
+
+
+def point_cloud_weld_seams_tool(planner: SeamPlanner) -> ToolBinding:
+    return ToolBinding(POINT_CLOUD_WELD_SEAMS, partial(_handle, planner))

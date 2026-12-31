@@ -43,6 +43,16 @@ knowledge:
     api_key: ""
 training:
   record: true                # 保存每次模型调用的完整过程，用来导出训练数据；关闭后新的任务不能导出
+welding:
+  camera:
+    base_url: http://10.42.0.1:7899   # 相机微服务，代码在 camera_serve
+    serial_number: ""         # 有多台相机时指定序列号，留空时使用发现的第一台
+  robot:
+    ip: 192.168.58.2          # FAIRINO 机械臂的地址，SDK 放在仓库根目录的 fr_robot
+  service:
+    url: http://100.82.31.1:18800     # 提取焊缝和仿真轨迹的计算服务
+    timeout: 3600             # 等待一次计算的最长秒数
+  point_cloud_roots: []       # 除智能体的工作目录外，允许展示这些目录里的点云
 langfuse:
   base_url: ""                # 留空时不上报
   public_key: ""
