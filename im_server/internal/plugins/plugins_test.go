@@ -37,8 +37,9 @@ func bundle(t *testing.T, service *asset.ArtifactService, items ...asset.Inline)
 func newArtifacts(t *testing.T, disabled ...string) *asset.ArtifactService {
 	t.Helper()
 	w, registry := fake.New(), kernel.NewRegistry()
+	w.Flow.Previews = map[string]string{"u/cloud": "ply", "u/sim": "{}", "other/secret": "x"}
 	require.NoError(t, registry.Load(plugins.Builtin(plugins.Deps{}), disabled))
-	return asset.NewArtifactService(asset.ArtifactDeps{Artifacts: w.Artifacts, Blobs: w.Blobs, Deployments: w.Flow,
+	return asset.NewArtifactService(asset.ArtifactDeps{Artifacts: w.Artifacts, Blobs: w.Blobs, Deployments: w.Flow, Welding: w.Flow,
 		IDs: w.IDs, Registry: registry, Now: w.Clock.Now, Logger: w.Logger})
 }
 
@@ -56,6 +57,11 @@ func TestExport(t *testing.T) {
 		{asset.Inline{Type: "image", URL: "data:image/svg+xml;base64,PHN2Zz4="}, "image-0.svg", "<svg>"},
 		{asset.Inline{Type: "image", URL: "http://x/a.png"}, "image-0.url.txt", "http://x/a.png"},
 		{asset.Inline{Type: "deploy", Title: "站点", URL: "http://x"}, "站点.txt", "http://x"},
+		{asset.Inline{Type: "point_cloud", URL: "/a", PointCloudID: "cloud"}, "cloud.ply", "ply"},
+		{asset.Inline{Type: "point_cloud", URL: "/a", PointCloudID: "secret"}, "point-cloud-0.url.txt", "/a"},
+		{asset.Inline{Type: "point_cloud", URL: "http://x/a.ply"}, "point-cloud-0.url.txt", "http://x/a.ply"},
+		{asset.Inline{Type: "robot_simulation", URL: "/s", SimulationID: "sim"}, "sim.json", "{}"},
+		{asset.Inline{Type: "robot_simulation", URL: "/s", SimulationID: "secret"}, "robot-simulation-0.url.txt", "/s"},
 		{asset.Inline{Type: "unknown", Content: "x"}, "artifact-0.txt", "x"},
 	}
 	service := newArtifacts(t)

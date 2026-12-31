@@ -32,6 +32,7 @@ type ArtifactDeps struct {
 	Artifacts   interfaces.ArtifactRepository
 	Blobs       interfaces.BlobStore
 	Deployments interfaces.DeploymentGateway
+	Welding     interfaces.WeldingPreviews
 	IDs         interfaces.IDGenerator
 	Registry    *kernel.Registry
 	Now         func() time.Time

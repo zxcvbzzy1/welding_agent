@@ -21,7 +21,8 @@ func (artifactPlugin) Register(r *kernel.Registry) {
 	kernel.Add[chat.ContentType](r, chat.ContentTypes, artifactContent{})
 	kernel.Add[chat.ArtifactFormat](r, chat.ArtifactFormats, documentArtifact{})
 	kernel.Add[chat.ArtifactFormat](r, chat.ArtifactFormats, diffArtifact{})
-	for _, one := range []asset.Exporter{documentArtifact{}, diffArtifact{}, webArtifact{}, imageArtifact{}, deployArtifact{}} {
+	for _, one := range []asset.Exporter{documentArtifact{}, diffArtifact{}, webArtifact{}, imageArtifact{}, deployArtifact{},
+		pointCloudArtifact{}, simulationArtifact{}} {
 		kernel.Add(r, asset.Exporters, one)
 	}
 }

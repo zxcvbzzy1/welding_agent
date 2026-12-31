@@ -29,6 +29,8 @@ type Inline struct {
 	Format       string `json:"format"`
 	MimeType     string `json:"mime_type"`
 	DeploymentID string `json:"deployment_id"`
+	PointCloudID string `json:"point_cloud_id"`
+	SimulationID string `json:"simulation_id"`
 }
 
 // Exporter 把一种产物写进压缩包。没有对应的类型时保存成文字文件。

@@ -99,6 +99,7 @@ type Client struct {
 	skills      pb.SkillServiceClient
 	workspaces  pb.WorkspaceServiceClient
 	training    pb.TrainingServiceClient
+	welding     pb.WeldingServiceClient
 	health      healthpb.HealthClient
 }
 
@@ -124,7 +125,7 @@ func Dial(options Options) (*Client, error) {
 		knowledge: pb.NewKnowledgeServiceClient(conn), memories: pb.NewMemoryServiceClient(conn), metrics: pb.NewMetricsServiceClient(conn),
 		permissions: pb.NewPermissionServiceClient(conn),
 		skills:      pb.NewSkillServiceClient(conn), workspaces: pb.NewWorkspaceServiceClient(conn),
-		training: pb.NewTrainingServiceClient(conn), health: healthpb.NewHealthClient(conn),
+		training: pb.NewTrainingServiceClient(conn), welding: pb.NewWeldingServiceClient(conn), health: healthpb.NewHealthClient(conn),
 	}, nil
 }
 

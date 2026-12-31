@@ -30,6 +30,7 @@ type Deps struct {
 	Skills         SkillService
 	Knowledge      KnowledgeService
 	Deployments    DeploymentService
+	Welding        WeldingService
 	Memory         MemoryService
 	Performance    PerformanceService
 	Checks         map[string]Pinger
@@ -142,6 +143,8 @@ func (h handler) contentRoutes(r *gin.RouterGroup) {
 	r.POST("/deployments/:id/restart", h.restartDeployment)
 	r.POST("/deployments/:id/touch", h.touchDeployment)
 	r.GET("/deployments/:id/download", h.downloadDeployment)
+	r.GET("/point-clouds/:id", h.downloadPointCloud)
+	r.GET("/robot-simulations/:id", h.getRobotSimulation)
 }
 
 func (h handler) catalogRoutes(r *gin.RouterGroup) {

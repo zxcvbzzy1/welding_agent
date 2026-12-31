@@ -12,6 +12,7 @@ var (
 	_ interfaces.SkillCatalog        = (*Client)(nil)
 	_ interfaces.WorkspaceGateway    = (*Client)(nil)
 	_ interfaces.DeploymentGateway   = (*Client)(nil)
+	_ interfaces.WeldingPreviews     = (*Client)(nil)
 	_ interfaces.KnowledgeBases      = (*Client)(nil)
 	_ interfaces.KnowledgeDocuments  = (*Client)(nil)
 	_ interfaces.MemoryStore         = (*Client)(nil)

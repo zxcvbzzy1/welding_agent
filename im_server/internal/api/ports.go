@@ -5,6 +5,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"iter"
 
@@ -196,6 +197,12 @@ type DeploymentService interface {
 	Restart(ctx context.Context, ownerID, id string) (agent.Deployment, error)
 	KeepAlive(ctx context.Context, ownerID, id string) error
 	Download(ctx context.Context, ownerID, id string) (io.ReadCloser, error)
+}
+
+// WeldingService 读取自己的点云和机械臂仿真。
+type WeldingService interface {
+	PointCloud(ctx context.Context, ownerID, id string) (string, io.ReadCloser, error)
+	Simulation(ctx context.Context, ownerID, id string) (json.RawMessage, error)
 }
 
 // PerformanceService 查询模型性能。

@@ -49,6 +49,8 @@ type AgentFlow struct {
 	Sent    []interfaces.RunMessage
 	SendErr error
 	Read    map[string]bool
+	// Previews 是点云和仿真的内容，键是「用户/编号」。
+	Previews map[string]string
 }
 
 // NewAgentFlow 创建只有内置智能体的 agent_flow。

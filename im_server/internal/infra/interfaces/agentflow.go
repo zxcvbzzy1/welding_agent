@@ -319,6 +319,12 @@ type DeploymentGateway interface {
 	DownloadDeployment(ctx context.Context, ownerID, id string) (io.ReadCloser, error)
 }
 
+// WeldingPreviews 读取焊接工具展示过的点云和仿真，返回文件名和内容。不是自己的按不存在处理。
+type WeldingPreviews interface {
+	DownloadPointCloud(ctx context.Context, ownerID, id string) (string, io.ReadCloser, error)
+	DownloadRobotSimulation(ctx context.Context, ownerID, id string) (string, io.ReadCloser, error)
+}
+
 // ModelMetrics 查询模型性能。结果由 agent_flow 定义，原样返回。
 type ModelMetrics interface {
 	// GetModelPerformance 的 period 是 24h、7d 或 30d，时间分组从 utcOffsetMinutes 对应时区的整点或零点开始。

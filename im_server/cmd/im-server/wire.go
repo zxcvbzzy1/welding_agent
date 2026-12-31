@@ -54,11 +54,11 @@ func wire(cfg config.Config, c connections, logger *slog.Logger) (*worker.Worker
 		Auth: users, Flows: flows, Conversations: services.Conversations, Tasks: services.Tasks,
 		Favorites: services.Favorites, Files: services.Files,
 		Artifacts: asset.NewArtifactService(asset.ArtifactDeps{Artifacts: mongo.NewArtifacts(c.mongo), Blobs: c.artifacts,
-			Deployments: c.flow, IDs: ids, Registry: registry, Now: now, Logger: logger}),
+			Deployments: c.flow, Welding: c.flow, IDs: ids, Registry: registry, Now: now, Logger: logger}),
 		Agents: services.Agents, Contexts: agent.NewContextService(c.flow),
 		Skills: agent.NewSkillService(c.flow), Knowledge: agent.NewKnowledgeService(c.flow, c.flow),
-		Deployments: agent.NewDeploymentService(c.flow),
-		Memory:      services.Memories, Performance: agent.NewPerformanceService(c.flow), Logger: logger,
+		Deployments: agent.NewDeploymentService(c.flow), Welding: agent.NewWeldingService(c.flow),
+		Memory: services.Memories, Performance: agent.NewPerformanceService(c.flow), Logger: logger,
 		Checks: map[string]api.Pinger{"mongo": c.mongo, "redis": c.redis, "agent_flow": c.flow},
 	}, nil
 }
