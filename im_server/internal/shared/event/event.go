@@ -23,6 +23,9 @@ const (
 // MessageDelivered 是智能体读到一条运行中的消息时产生的运行事件，不进入会话事件流。
 const MessageDelivered = "user.message.delivered"
 
+// MessageSent 是智能体在运行中给用户发消息时产生的运行事件，保存成消息后用 MessageCreated 通知前端。
+const MessageSent = "agent.message.sent"
+
 // Event 是会话里的一条业务事件。ID 相同的事件只保存一次。
 type Event struct {
 	ID             string         `json:"event_id"`

@@ -251,24 +251,31 @@ func (s *Service) Collect(c *domain.Ctx) error {
 	return nil
 }
 
-// LoadArtifacts 读取运行过程中展示过的产物，放进回复。只有完成的任务才有回复。
+// LoadArtifacts 读取运行过程中创建的产物，供回复引用。只有完成的任务才有回复。
 func (s *Service) LoadArtifacts(c *domain.Ctx) error {
 	run, err := RunOf(c)
 	if err != nil || run.Status() != interfaces.RunFinished {
 		return err
 	}
-	events, err := s.deps.Gateway.ListRunEvents(c, run.ID())
+	events, err := s.RunEvents(c)
 	if err != nil {
-		return fmt.Errorf("list run events: %w", err)
+		return err
 	}
-	c.Task.Artifacts = nil
+	c.Task.Artifacts = ArtifactsOf(events)
+	return nil
+}
+
+// ArtifactsOf 从运行事件里找出创建的产物，先创建的在前。
+func ArtifactsOf(events []domain.RunEvent) []domain.Artifact {
+	var artifacts []domain.Artifact
 	for _, e := range events {
 		if data, ok := e.Payload["artifact"].(map[string]any); ok && strings.HasPrefix(e.Name, "artifacts.") {
-			c.Task.Artifacts = append(c.Task.Artifacts, domain.Artifact{EventID: e.ID, RunID: e.RunID, AgentID: e.AgentID,
+			ref, _ := e.Payload["ref"].(string)
+			artifacts = append(artifacts, domain.Artifact{Ref: ref, EventID: e.ID, RunID: e.RunID, AgentID: e.AgentID,
 				CreatedAt: e.CreatedAt, Data: data})
 		}
 	}
-	return nil
+	return artifacts
 }
 
 // Closed 发布任务的结束事件，每个任务只有一条。

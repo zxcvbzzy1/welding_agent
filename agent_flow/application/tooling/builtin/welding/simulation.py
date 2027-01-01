@@ -1,4 +1,4 @@
-"""robot_simulate_trajectory 工具：离线仿真并展示卡片，不连接机械臂。"""
+"""robot_simulate_trajectory 工具：离线仿真并创建卡片，不连接机械臂。"""
 from __future__ import annotations
 
 from functools import partial
@@ -12,7 +12,7 @@ from domain.tool import Tool, ToolError
 
 ROBOT_SIMULATE_TRAJECTORY = Tool(
     name="robot_simulate_trajectory", field="robot",
-    description=("读取 trajectory_path 指向的本地轨迹 JSON，通过 FastAPI/MoveIt 求解并检查 FR5 关节运动并自动发布循环播放的内联仿真。"
+    description=("读取 trajectory_path 指向的本地轨迹 JSON，通过 FastAPI/MoveIt 求解并检查 FR5 关节运动，并创建循环播放的仿真卡片，reference 是卡片的引用，不要再调用 inline_artifact。"
                  "输入是文件路径而非 JSON 内容；兼容 point_cloud_weld_seams 的 trajectory_path。"
                  "默认展示全部焊缝，可在卡片内选择 seam_id。不可达点标记失败，不连接或控制真实机械臂。"
                  "tcp_offset_pose 是法兰到焊枪 TCP 的安装位姿，mm/degree；省略时使用临时仿真偏移 [0,0,200,0,0,0]，不代表实际标定。"),
@@ -33,8 +33,8 @@ async def _handle(previews: WeldingPreviews, context: ToolContext, arguments: di
         artifact = await run_cancellable(lambda cancel: previews.simulate(context.agent.run, values, cancel))
     except Exception as exc:
         raise ToolError(f"轨迹仿真失败: {exc}") from exc
-    await publish_artifact(context, "robot_simulation", artifact)
-    return {"artifact_type": "robot_simulation", "artifact": artifact}
+    reference = await publish_artifact(context, "robot_simulation", artifact)
+    return {"artifact_type": "robot_simulation", "reference": reference, "artifact": artifact}
 
 
 def robot_simulate_trajectory_tool(previews: WeldingPreviews) -> ToolBinding:

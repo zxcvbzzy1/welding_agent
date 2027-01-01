@@ -4,7 +4,7 @@ import io
 import zipfile
 
 import pytest
-from client import API
+from client import API, script
 
 
 def write(path: str, content: str) -> tuple[str, dict]:
@@ -69,6 +69,28 @@ def test_inline_artifacts_reach_the_reply(user, chat):
     run_id = user.run_tools(chat, ("inline_artifact", {"artifact_type": "document", "document": document}))
     [artifact] = user.artifacts_of(chat, run_id)
     assert (artifact["type"], artifact["title"], artifact["content"]) == ("document", "说明", "# 标题")
+
+
+def test_reply_places_the_referenced_artifact(user, chat):
+    def document(title: str) -> tuple[str, dict]:
+        return "inline_artifact", {"artifact_type": "document", "document": {"title": title, "content": title}}
+    _, run_id = user.ask(chat, f"[[show]] {script(document('草稿'), document('定稿'))}")
+    assert user.answer_of(chat, run_id) == "改动如下：完成。"
+    [reply] = [m for m in user.messages(chat)["items"] if m["run_id"] == run_id and m["sender_type"] == "agent"]
+    parts = [(part["type"], part.get("text"), part.get("metadata", {}).get("unplaced", False)) for part in reply["content_parts"]]
+    assert parts == [("text", "改动如下：", False), ("artifact", "定稿", False), ("text", "完成。", False), ("artifact", "草稿", True)]
+
+
+def test_message_during_the_run_places_the_artifact(user, chat):
+    document = ("inline_artifact", {"artifact_type": "document", "document": {"title": "初稿", "content": "初稿"}})
+    said = ("send_message", {"text": "先看初稿：\n\n{{latest}}\n\n{{artifact:nothing}}\n\n继续写。"})
+    _, run_id = user.ask(chat, script(document, said, ("inline_artifact", {
+        "artifact_type": "document", "document": {"title": "其他", "content": "其他"}})))
+    user.answer_of(chat, run_id)
+    message, reply = [m for m in user.messages(chat)["items"] if m["run_id"] == run_id and m["sender_type"] == "agent"]
+    assert [(part["type"], part.get("text")) for part in message["content_parts"]] == [
+        ("text", "先看初稿："), ("artifact", "初稿"), ("text", "继续写。")]
+    assert [part.get("text") for part in reply["content_parts"] if part["type"] == "artifact"] == ["其他"]
 
 
 def test_uploaded_artifact_is_private(user, other):

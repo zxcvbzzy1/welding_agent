@@ -217,15 +217,19 @@ func (s *MessageService) WriteReply(c *domain.Ctx) error {
 	if task.Status() != interfaces.RunFinished {
 		return nil
 	}
-	text := strings.TrimSpace(task.Final())
-	if text == "" {
-		text = emptyReply
+	content := s.Compose(strings.TrimSpace(task.Final()), c.Task.Artifacts)
+	if len(content.Parts) == 0 {
+		content.Parts = []Part{{Type: PartText, Text: emptyReply}}
+	}
+	rest, err := s.unplacedParts(c, task.ID(), content.Rest)
+	if err != nil {
+		return err
 	}
 	now := s.deps.now()
 	reply, created, err := s.SaveSystem(c, SystemDraft{
 		ID: replyID(task.ID()), ConversationID: task.ConversationID(), SenderType: SenderAgent,
 		SenderID: task.LeadAgentID(), RunID: task.ID(), ReplyTo: task.MessageID(), Status: StatusFinished, CreatedAt: now,
-		Parts:    append([]Part{{Type: PartText, Text: text}}, s.artifactParts(c.Task.Artifacts)...),
+		Parts:    append(content.Parts, rest...),
 		Metadata: map[string]any{"source": SourceReply, "reply_to": task.MessageID(), "mode": task.Mode()},
 	})
 	if err != nil {

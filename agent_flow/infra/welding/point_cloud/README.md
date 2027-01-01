@@ -51,7 +51,7 @@ cd agent_flow && .venv/bin/python -m pytest tests/test_welding_point_cloud.py te
 
 ## 机械臂内联仿真
 
-提取后调用 `robot_simulate_trajectory`，输入 `trajectory_path` 文件路径即可，无需把文件内容传回模型，也无需再调用一次 `inline_artifact`。仿真工具按 FR5 URDF 离线计算关节运动，自动发布 `artifacts.robot_simulation`，默认循环播放所有焊缝，卡片内可以选择 `seam_id`。
+提取后调用 `robot_simulate_trajectory`，输入 `trajectory_path` 文件路径即可，无需把文件内容传回模型，也无需再调用一次 `inline_artifact`。仿真工具按 FR5 URDF 离线计算关节运动，自动创建仿真卡片（事件 `artifacts.robot_simulation`），结果里的 `reference` 是卡片的引用，写进回答后卡片才会展开显示，默认循环播放所有焊缝，卡片内可以选择 `seam_id`。
 
 ```json
 {"trajectory_path":"/path/trajectory.json","speed_mm_s":20}

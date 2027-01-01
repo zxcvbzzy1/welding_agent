@@ -2,8 +2,11 @@ package flow
 
 import (
 	"context"
+	"errors"
 
 	"agenthub/internal/domain"
+	"agenthub/internal/domain/task"
+	"agenthub/internal/shared/event"
 )
 
 // Tracker 是后台执行的任务流程：启动、跟踪，并在结束后保存回复。
@@ -75,6 +78,7 @@ func (t *Tracker) handle(c *domain.Ctx) error {
 	return run(c,
 		step("更新消息状态", t.Messages.FollowRun),
 		step("更新排队的消息", func(c *domain.Ctx) error { return t.Messages.Delivered(c, c.Task.Event) }),
+		step("保存运行中的消息", t.writeProgress),
 		step("同步提问", t.Tasks.SyncInteraction),
 		step("处理派发请求", t.serveDispatch),
 		step("更新子会话卡片", t.followDispatch),
@@ -84,11 +88,23 @@ func (t *Tracker) handle(c *domain.Ctx) error {
 	)
 }
 
+// writeProgress 保存智能体在运行中发给用户的消息，放进它引用的产物。
+func (t *Tracker) writeProgress(c *domain.Ctx) error {
+	if c.Task.Event.Name != event.MessageSent {
+		return nil
+	}
+	events, err := t.Tasks.RunEvents(c)
+	if err != nil {
+		return err //nolint:wrapcheck // 错误里已经写明步骤
+	}
+	return t.Messages.WriteProgress(c, c.Task.Event, task.ArtifactsOf(events)) //nolint:wrapcheck // 同上
+}
+
 // finish 保存回复并发布结束事件，最后才把任务标记为结束，中途失败时会重新执行。
 func (t *Tracker) finish(c *domain.Ctx) error {
 	publish := step("发布事件", t.Events.Publish)
 	if err := run(c,
-		step("核对排队的消息", t.checkDelivered),
+		step("核对消息", t.checkMessages),
 		step("读取产物", t.Tasks.LoadArtifacts),
 		step("保存回复", t.Messages.WriteReply),
 		publish,
@@ -109,18 +125,19 @@ func (t *Tracker) finish(c *domain.Ctx) error {
 	return nil
 }
 
-// checkDelivered 在任务结束时用完整的事件核对排队的消息，避免断线时漏掉读到的消息，下一轮又发一次。
-func (t *Tracker) checkDelivered(c *domain.Ctx) error {
+// checkMessages 在任务结束时用完整的事件核对消息，避免断线时漏掉智能体读到的和发出的消息。
+func (t *Tracker) checkMessages(c *domain.Ctx) error {
 	awaiting, err := t.Messages.Awaiting(c)
-	if err != nil || !awaiting {
+	if err != nil || !awaiting && !t.Tasks.Disconnected(c) {
 		return err //nolint:wrapcheck // 错误里已经写明步骤
 	}
 	events, err := t.Tasks.RunEvents(c)
 	if err != nil {
 		return err //nolint:wrapcheck // 同上
 	}
+	artifacts := task.ArtifactsOf(events)
 	for _, e := range events {
-		if err := t.Messages.Delivered(c, e); err != nil {
+		if err := errors.Join(t.Messages.Delivered(c, e), t.Messages.WriteProgress(c, e, artifacts)); err != nil {
 			return err //nolint:wrapcheck // 同上
 		}
 	}

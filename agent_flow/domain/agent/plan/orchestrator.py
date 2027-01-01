@@ -7,6 +7,7 @@ from dataclasses import replace
 from typing import Any, Protocol
 
 from domain.agent.agent import Agent
+from domain.agent.artifacts import artifact_list
 from domain.agent.plan.model import REPLAN_ACTIONS, Plan, PlanStep
 from domain.agent.plan.replan import apply_replan
 from domain.ctx import Ctx
@@ -179,9 +180,10 @@ class PlanOrchestrator:
 
 def _observation(step: PlanStep, executor: Agent) -> str:
     task = executor.ctx.task
+    artifacts = artifact_list(executor.artifacts)
     return "\n".join([f"executor_id={step.executor_id}", f"status={step.status}",
                       f"finish_reason={task.finish_reason or step.status_reason}",
-                      f"last_tool_ok={task.last_tool_ok}", f"final={task.final}"])
+                      f"last_tool_ok={task.last_tool_ok}", f"final={task.final}", *([artifacts] if artifacts else [])])
 
 
 def _fail_blocked(pending: list[PlanStep], plan: Plan) -> None:

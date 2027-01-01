@@ -51,6 +51,25 @@ def test_messages_are_read_during_the_run(user, chat, working):
     assert user.withdraw(one).status_code == 409
 
 
+def test_agent_answers_during_the_run(user, chat, working):
+    first = working()
+    run_id = first["item"]["run_id"]
+    with user.events(chat) as stream:
+        stream.wait("stream.ready")
+        guide = user.say(chat, script(("send_message", {"text": "好的 MEMO-answer"}), ("bash", {"command": "sleep 2"})))
+        answer = stream.wait("message.created", lambda d: d["payload"]["message"]["sender_type"] == "agent")[2]["payload"]["message"]
+        assert user.task(run_id)["status"] == "running"  # 答复以后任务还在继续
+    assert answer["content_parts"] == [{**answer["content_parts"][0], "type": "text", "text": "好的 MEMO-answer"}]
+    assert (answer["metadata"]["source"], answer["run_id"], answer["reply_to"]) == ("agent_message", run_id, guide["message"]["message_id"])
+    user.answer_of(chat, run_id)
+    items = user.messages(chat)["items"]
+    assert [m["message_id"] for m in items[:3]] == [first["message"]["message_id"], guide["message"]["message_id"], answer["message_id"]]
+    assert len(items) == 4
+    # 下一轮能看到自己说过的话
+    later = user.say(chat, "[[recall]]")["item"]["run_id"]
+    assert "MEMO-answer" in user.answer_of(chat, later)
+
+
 def test_guidance_stays_in_history_and_regenerate(user, other, chat, working):
     first = working()
     guide = user.say(chat, "[[recall]] MEMO-guide")["message"]["message_id"]

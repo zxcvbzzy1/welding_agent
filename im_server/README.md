@@ -59,10 +59,19 @@ cmd → api、worker → flow → domain → infra/interfaces ← infra 的各�
 一个会话同时只执行一个任务。改变会话任务的操作（发送、重新生成、撤回、任务结束）用 `Leases` 依次执行，见 `internal/flow/queue.go`。
 
 - 任务进行中发送的消息保存为 `queued`，`run_id` 是能读到它的任务，再交给 `agent_flow`。交不出去时留在队列里，任务启动、重新连接和每分钟的检查会再试。
-- 收到 `user.message.delivered` 后变成 `delivered`，时间改为读到的时间。任务结束时再用完整的事件核对一次，避免重复发送。
+- 收到 `user.message.delivered` 后变成 `delivered`，时间改为读到的时间。任务结束时，还有消息没读到或事件流中途断开过的，再用完整的事件核对一次。
+- 收到 `agent.message.sent` 时，把智能体发给用户的话保存成一条消息，`metadata.source` 是 `agent_message`，`reply_to` 是它答复的那条。它和最终回复（`agent_reply`）分开保存，重新生成时一起删除，见 `internal/domain/chat/progress.go`。
 - 任务完成时还没有读到的，第一条启动下一轮，其余排进它的队列；任务失败或取消时变成 `undelivered`，不进入历史，子会话的结果除外。
 - 正在取消时发送的消息不属于任何任务（`run_id` 为空），任务结束后成为下一轮。
 - 重新生成会保留 `delivered` 的消息，和原来的问题一起发给新任务。
+
+### 回答里的产物
+
+`internal/domain/chat/compose.go` 的 `Compose` 把智能体写的文字和产物排成消息内容，最终回复和智能体在运行中发来的消息都用它，运行中只能引用到目前为止的产物。规则：
+
+- 引用 `{{artifact:编号}}` 单独一行时，产物放在这个位置。写在句子或表格里时，原处显示标题，产物放在这一段后面。
+- 代码块里的引用保持原样，找不到的编号直接去掉。同一个产物只放一次，再次引用时显示标题。
+- 最终回复里没有引用的产物排在最后，并标记 `metadata.unplaced`。在运行中的消息里已经出现过的不再列出。
 
 ### 插件
 

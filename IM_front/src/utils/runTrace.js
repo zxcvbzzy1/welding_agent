@@ -15,7 +15,7 @@ const points = {
 }
 const EXECUTION_END = /^agent\.execution\.(finished|failed|cancelled)$/
 const RUN_END = /^workflow\.(finished|failed)$/
-const BRIEF_ARGUMENTS = ['command', 'pattern', 'query', 'path', 'file_path', 'url', 'task', 'name']
+const BRIEF_ARGUMENTS = ['command', 'pattern', 'query', 'path', 'file_path', 'url', 'task', 'name', 'text']
 const DELEGATE = 'delegate_agent'
 const SHORTEST = 0.1 // 时间线至少这么长，单位秒
 

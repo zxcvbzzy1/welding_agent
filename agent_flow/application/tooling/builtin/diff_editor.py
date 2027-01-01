@@ -13,10 +13,11 @@ DIFF_EDITOR = Tool(
     name="diff_editor",
     description=(
         "与用户协同修改某个文件的工具，通过 operation 选择操作：\n"
-        "- propose_edit：读取目标文件，基于你给出的 new_content 生成一份 Diff 卡片展示给用户，"
+        "- propose_edit：读取目标文件，基于你给出的 new_content 生成一份 Diff 卡片，"
         "由用户在卡片上一键应用后才真正落盘（不要用 file.write 直接覆盖需要协同确认的文件）。"
         "可选 instruction（本次修改说明）、selection（用户选中的局部代码，用于局部修改）。\n"
         "- open_document：把某文件以可编辑文档卡片打开，用户可在卡片内编辑并回写原文件。\n"
+        "两个操作都返回卡片的引用，写进最终回答里卡片才会展开显示。\n"
         "路径处理：绝对路径直接使用，相对路径相对于工作目录解析。"
     ),
     field="system",
@@ -92,23 +93,23 @@ class DiffEditor:
             return f"{params['path']}: 新内容与当前文件一致，无需修改。"
         edit, before = proposed
         title = f"编辑 {edit.path}" + (f" · {instruction[:40]}" if instruction else "")
-        await publish_artifact(context, "diff", build_artifact("diff", {
+        reference = await publish_artifact(context, "diff", build_artifact("diff", {
             "title": title, "before": before, "after": edit.after, "file_path": edit.path,
             "language": file_language(edit.path), "metadata": self._metadata(
                 context, edit_id=edit.edit_id, base_sha=edit.base_sha, instruction=instruction,
                 selection=params.get("selection") or None, is_new_file=before == "")}))
-        return f"已生成 Diff（edit_id={edit.edit_id}）展示给用户，待用户一键应用后落盘。文件: {edit.path}"
+        return f"已生成 Diff（edit_id={edit.edit_id}），用户在卡片上应用后才会写入。文件: {edit.path}。引用：{reference}"
 
     async def _open(self, context: ToolContext, params: dict[str, Any]) -> str:
         root = context.agent.work_path
         if not await asyncio.to_thread(self._edits.exists, root, params["path"]):
             raise ValueError(f"文件不存在: {params['path']}")
         path, content = await asyncio.to_thread(self._edits.read, root, params["path"])
-        await publish_artifact(context, "document", build_artifact("document", {
+        reference = await publish_artifact(context, "document", build_artifact("document", {
             "title": params.get("title") or path, "content": content, "format": file_format(path),
             "language": file_language(path), "editable": True,
             "metadata": self._metadata(context, file_path=path, base_sha=text_digest(content))}))
-        return f"已打开可编辑文档卡片: {path}"
+        return f"已创建可编辑文档卡片: {path}。引用：{reference}"
 
 
 def diff_editor_tool(edits: FileEditService) -> ToolBinding:

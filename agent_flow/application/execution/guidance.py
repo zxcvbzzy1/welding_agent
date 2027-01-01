@@ -20,9 +20,10 @@ _USER = "（用户发来）"
 # 来源由 im_server 填写，没有列出的按用户处理。
 _SENDERS = {"lead_agent": "（派发这个任务的主智能体发来）", "peer_agent": "（同一组里的其他会话发来）",
             "conversation_result": "（其他会话送回的结果）"}
-_USER_RULE = "请据此调整接下来的工作，和之前的要求冲突时以这条为准。不影响当前任务时，处理后继续完成原来的任务。"
+_TASK_RULE = "请据此调整接下来的工作，和之前的要求冲突时以这条为准。不影响当前任务时，处理后继续完成原来的任务。"
+_USER_RULE = f"{_TASK_RULE}\n任务还没有完成时，先用 send_message 答复用户，再继续；马上就能给出最终回复时，直接在最终回复里答复。"
 _PEER_RULE = "这不是用户的要求，和用户或主智能体的要求冲突时，以他们的为准。处理后继续完成原来的任务。"
-_RULES = {"peer_agent": _PEER_RULE, "conversation_result": ""}
+_RULES = {"lead_agent": _TASK_RULE, "peer_agent": _PEER_RULE, "conversation_result": ""}
 
 
 class MessageFiles(Protocol):

@@ -84,6 +84,11 @@ npm run build     # 生产构建，输出到 dist/
 
 - `status` 为 `queued` 的消息不进入对话，由 `QueuedMessages.vue` 显示在输入框上方。撤回后内容放回空的输入框。
 - `delivered` 的消息按读到的时间排在对话里；`undelivered` 的可以重新发送或删除，重新发送不走“重新生成”。
+- 智能体在运行中发来的消息（`metadata.source` 为 `agent_message`）和普通消息一样显示，并引用它答复的那条。评价和重新生成只放在最终回复上。
+
+## 回答里的产物
+
+回复的 `content_parts` 按顺序显示，智能体引用的产物出现在文字中间。`metadata.unplaced` 为 `true` 的产物没有被引用，`MessageParts.vue` 把它们折叠成“其他产物”一行，复制和摘要也不包括它们。
 
 ## 知识库
 

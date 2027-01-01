@@ -125,6 +125,11 @@ func (r *Run) restart() { r.data.Agents, r.data.Cursor = nil, "" }
 // requestCancel 记录用户要求取消。
 func (r *Run) requestCancel() { r.data.CancelRequested = true }
 
+// stopped 判断任务是不是失败或取消了。
+func (r *Run) stopped() bool {
+	return r.data.Status == interfaces.RunFailed || r.data.Status == interfaces.RunCancelled
+}
+
 // neverLaunched 判断任务是否在启动之前就被取消。
 func (r *Run) neverLaunched() bool { return !r.data.Launched && r.data.CancelRequested }
 

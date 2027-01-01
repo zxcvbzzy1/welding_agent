@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Any, Protocol
 
+from domain.agent.artifacts import CreatedArtifact
 from domain.agent.definition import AgentDefinition
 from domain.agent.delegation import DelegationScope
 from domain.agent.images import ImageReference
@@ -48,6 +49,8 @@ class Agent:
         self.skill_recall_enabled = definition.agent_type == "executor"
         # 任务内已经加载的图片：引用 -> 模型服务的文件编号。
         self.image_files: dict[ImageReference, str] = {}
+        # 这一轮任务里自己创建的产物，不包括被请来的智能体创建的。
+        self.artifacts: list[CreatedArtifact] = []
         # 返回文字表示还不能结束，文字会作为提示交给模型。
         self.completion_check: Callable[[], str | None] | None = None
         # 运行中收到并且已经读到的消息，同一次运行后面的推理也要看到。None 表示不接收，只有主智能体接收。
@@ -113,6 +116,7 @@ class Agent:
         if not keep_history:
             self.memory.clear_field("agent_history")
         self.image_files.clear()
+        self.artifacts.clear()
         self.ctx.task = TaskData(prompt=prompt)
 
     def finish(self, final: str, reason: str = "") -> None:
