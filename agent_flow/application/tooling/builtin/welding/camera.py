@@ -1,4 +1,4 @@
-"""相机采集工具。二维图像和点云采集成功后自动展示卡片。"""
+"""相机采集工具。二维图像和点云采集成功后创建卡片，结果里带卡片的引用。"""
 from __future__ import annotations
 
 from functools import partial
@@ -22,7 +22,7 @@ CAMERA_CAPTURE_2D = Tool(
     name="camera_capture_2d",
     description=(
         "通过相机微服务采集一张 2D 图像。若相机尚未连接，工具会自动发现并连接相机；"
-        "采集成功后返回文件地址并在消息中自动展示图片卡片，不并重复调用‘inline_artifact’工具。"
+        "采集成功后返回文件地址，并创建图片卡片，reference 是卡片的引用，不要再调用 inline_artifact。"
     ),
     field="camera",
     input_schema=_empty_input_schema(),
@@ -41,7 +41,7 @@ CAMERA_CAPTURE_DEPTH = Tool(
 CAMERA_CAPTURE_POINT_CLOUD = Tool(
     name="camera_capture_point_cloud",
     description=(
-        "通过相机微服务采集完整纹理点云，并自动展示可交互点云预览。"
+        "通过相机微服务采集完整纹理点云，并创建可交互的点云卡片，reference 是卡片的引用，不要再调用 inline_artifact。"
         "采集参数固定为最高表面平滑、噪声去除、离群点去除和边缘保留质量。"
     ),
     field="camera",
@@ -89,7 +89,7 @@ async def _handle(camera: Camera, kind: str, context: ToolContext, arguments: di
     except Exception as exc:
         raise ToolError(f"相机采集失败: {exc}") from exc
     if artifact:
-        await publish_artifact(context, artifact["type"], artifact)
+        return {**result, "reference": await publish_artifact(context, artifact["type"], artifact)}
     return result
 
 

@@ -12,6 +12,7 @@ from application.memory.documents import MemoryDocumentService
 from application.memory.hashing import digest, stable_id
 from application.memory.records import user_words
 from application.ports.memory import MemoryRepository, SourceFiles
+from domain.agent.artifacts import without_references
 from domain.memory.long.models import MemoryBlock, MemoryScope, MemorySource
 from domain.memory.long.policies import AcceptAllRouter, MemoryRetriever, MemoryRouter
 from domain.memory.long.providers import render_recalled
@@ -80,7 +81,7 @@ class LongTermMemoryService:
             lines.append("")
 
         append_section(f"## 用户问题\n{user_words(record)}\n\n"
-                       f"## 最终回答\n{record.get('final', '')}", "qa")
+                       f"## 最终回答\n{without_references(record.get('final') or '')}", "qa")
         seen = set()
         # Existing history is already ordered; stable sorting retains order for equal timestamps.
         for event in sorted(events, key=lambda item: item.get("created_at", 0)):

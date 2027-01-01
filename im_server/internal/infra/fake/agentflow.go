@@ -25,6 +25,7 @@ type AgentFlow struct {
 	StreamErr error
 	Result    interfaces.RunSnapshot
 	StartErr  error
+	EventsErr error // 让 ListRunEvents 失败
 	DeleteErr error
 	// CreateErr 和 ResolveErr 让创建智能体和处理审批失败。
 	CreateErr  error
@@ -171,7 +172,7 @@ func (f *AgentFlow) ListRunEvents(context.Context, string) ([]interfaces.RunEven
 			events = append(events, item.Event)
 		}
 	}
-	return events, nil
+	return events, f.EventsErr
 }
 
 // GetContextUsage 实现 interfaces.RunGateway。

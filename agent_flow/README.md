@@ -77,6 +77,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 - 消息插在当时的位置，之后保持不变，压缩上下文时也保留原文。
 - 编号相同的消息只接收一次。运行结束或正在取消时返回 `CLOSED`，由 `im_server` 决定怎么处理。
 - 读到的消息记入长期记忆和训练数据。
+- 主智能体用 `send_message` 答复用户，产生 `agent.message.sent` 事件，由 `im_server` 保存到会话里。工具立即返回，不等待用户；需要等待时用 `ask_user`。只输出文字、不调用工具会结束任务。
 
 **取消和故障。** 运行状态以 MongoDB 为准，执行权限和取消信号在 Redis。取消时主智能体和它请来的智能体一起停止。进程异常退出后，超时的运行会标为失败，不会自动重跑。
 
@@ -148,7 +149,7 @@ TOOL_CALL_MODE = ToolCallMode.JSON
 | `file` | 读写、修改、查找文件 | `application/tooling/builtin/file.py` |
 | `diff_editor` | 先展示修改，用户应用后才写入 | `application/tooling/builtin/diff_editor.py` |
 | `deploy` | 运行静态网页或后端服务 | `application/tooling/builtin/deploy.py` |
-| `inline_artifact` | 展示图片、文档、网页等产物 | `application/tooling/builtin/artifacts.py` |
+| `inline_artifact` | 创建图片、文档、网页等产物卡片，见[产物](#产物) | `application/tooling/builtin/artifacts.py` |
 | `ask_user`、`delegate_agent`、`load_images`、`recall_skill`、`manage_memory` | 提问、委派、加载图片、召回技能、修改记忆 | `application/tooling/builtin/agent_tools.py` |
 | `search_knowledge`、`read_knowledge` | 查找资料、阅读前后的内容。只有这次运行有可以查的知识库时才提供 | `application/tooling/builtin/knowledge.py` |
 | `cad_welding_path`、`point_cloud_weld_seams`、`robot_*`、`camera_*` | 焊缝、仿真、机械臂和相机，见[焊接工具](#焊接工具) | `application/tooling/builtin/welding/` |
@@ -156,6 +157,14 @@ TOOL_CALL_MODE = ToolCallMode.JSON
 | `create_conversation`、`send_conversation_message`、`read_conversation` | 派发子会话、和同一组的会话互相发消息、查看进展，见[子会话](#子会话) | `application/tooling/builtin/conversations.py` |
 
 工具失败时，错误作为结果返回给智能体，不会自动重跑，也不会中断运行。
+
+### 产物
+
+`inline_artifact`、`diff_editor`、`deploy`，以及相机采集和轨迹仿真会创建产物。每个产物有一个短编号，引用写成 `{{artifact:编号}}`，随工具结果返回。
+
+- 主智能体把引用写进最终回答或 `send_message` 的消息，`im_server` 保存时换成产物卡片，见 [im_server 说明](../im_server/README.md#回答里的产物)。没有引用的产物折叠在回答末尾。
+- 被请来的智能体和计划步骤创建的产物，会以清单附在它们的结果后面，主智能体和计划的总结才能引用。
+- 新增会创建产物的工具时，用 `publish_artifact` 发布，并把它返回的引用写进工具结果。
 
 ### 增加工具
 
@@ -246,7 +255,7 @@ def echo_tool() -> ToolBinding:
 | --- | --- | --- |
 | `cad_welding_path` | 从 CAD 网格提取内角焊缝，生成轨迹图和 CSV，见[说明](infra/welding/cad/README.md) | 不用 |
 | `point_cloud_weld_seams` | 从点云提取焊缝，见[说明](infra/welding/point_cloud/README.md) | 不用 |
-| `robot_simulate_trajectory` | 计算关节运动，展示循环播放的仿真卡片 | 不用 |
+| `robot_simulate_trajectory` | 计算关节运动，创建循环播放的仿真卡片 | 不用 |
 | `robot_get_current_pose` | 读取 TCP 位姿 | 不用 |
 | `robot_move_to`、`robot_move_by` | 直线运动 | 每次 |
 | `robot_move_seam` | 沿一条焊缝运动，默认只预览 | `dry_run` 为 `false` 时每次 |

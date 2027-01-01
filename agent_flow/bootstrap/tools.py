@@ -27,6 +27,7 @@ from application.tooling.builtin.deploy import deploy_tool
 from application.tooling.builtin.diff_editor import diff_editor_tool
 from application.tooling.builtin.file import file_tool
 from application.tooling.builtin.knowledge import read_knowledge_tool, search_knowledge_tool
+from application.tooling.builtin.messages import send_user_message_tool
 from application.tooling.builtin.welding import welding_tools
 from application.tooling.registry import ToolRegistry
 from application.workspaces.edits import FileEditService
@@ -47,6 +48,7 @@ def register_tools(registry: ToolRegistry, *, shell: Shell, files: WorkFiles, sk
             inline_artifact_tool(welding.previews),
             load_images_tool(executor),
             ask_user_tool(confirmations),
+            send_user_message_tool(),
             manage_memory_tool(memory),
             delegate_agent_tool(delegation),
             search_knowledge_tool(knowledge),

@@ -108,7 +108,7 @@ class RunExecutor:
                         images: list[ImageReference]) -> dict[str, Any]:
         lead = self._assembler.build(self._agents.definition(record["lead_agent_id"]), scope, history=record["history"],
                                      lead=True)
-        lead.guidance = []
+        self._assembler.allow_user_messages(lead)
         available = [self._agents.definition(agent_id) for agent_id in record["available_agent_ids"]]
         # 没有可选对象时仍可以请临时智能体。
         lead.delegation = DelegationScope(available, required=record["required_agent_ids"],
@@ -148,7 +148,7 @@ class RunExecutor:
         if not executors:
             raise ValueError("计划模式至少需要一个执行者")
         planner = self._assembler.build(lead, scope, history=record["history"])
-        planner.guidance = []
+        self._assembler.allow_user_messages(planner)
         return planner, executors
 
     async def _close(self, run_id: str, changes: dict[str, Any], event: str, payload: dict[str, Any]) -> None:

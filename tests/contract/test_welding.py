@@ -64,6 +64,17 @@ def test_simulation_card_is_private(user, other, chat):
     assert other.http.get(card["url"]).status_code == 404
 
 
+def test_reply_places_the_simulation_card(user, chat):
+    """需要 fake_weld.py。工具结果里带卡片的引用，智能体写在回答里就能展开显示。"""
+    simulate = "robot_simulate_trajectory", {"trajectory_path": "trajectory.json"}
+    _, run_id = user.ask(chat, f"[[show]] {script(write('trajectory.json', '{}'), simulate)}")
+    user.answer_of(chat, run_id)
+    [reply] = [m for m in user.messages(chat)["items"] if m["run_id"] == run_id and m["sender_type"] == "agent"]
+    assert [part["type"] for part in reply["content_parts"]] == ["text", "artifact", "text"]
+    card = reply["content_parts"][1]["metadata"]
+    assert card["artifact"]["type"] == "robot_simulation" and not card.get("unplaced")
+
+
 def test_cad_path_is_shown_as_an_image(user, chat):
     run_id = user.run_tools(chat, write("corner.obj", corner()), ("cad_welding_path", {"model_path": "corner.obj", "max_iter": 200}))
     [done] = [e["payload"] for e in user.run_events(run_id) if e["name"] == "tool.succeeded" and e["payload"]["tool_name"] == "cad_welding_path"]

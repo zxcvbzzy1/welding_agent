@@ -10,7 +10,14 @@ from application.execution.compaction import ContextCompactor
 from domain.agent.agent import Agent
 from domain.agent.definition import DEFAULT_EXECUTOR_ID, AgentDefinition
 from domain.agent.plan.providers import DelegatesProvider, PeerConversationsProvider
-from domain.agent.prompts import DELEGATION_GUIDE, DISPATCH_GUIDE, PEER_GUIDE, TEMPORARY_ROLE
+from domain.agent.prompts import (
+    ARTIFACT_GUIDE,
+    DELEGATION_GUIDE,
+    DISPATCH_GUIDE,
+    PEER_GUIDE,
+    TEMPORARY_ROLE,
+    USER_MESSAGE_GUIDE,
+)
 from domain.context.context import ContextEngine
 from domain.ctx import ContextProvider
 from domain.ctx_data import Delegate, MaterialData, PeerConversation, RunScope
@@ -23,6 +30,7 @@ from domain.tool import (
     KNOWLEDGE_TOOLS,
     LOAD_IMAGES_TOOL,
     MEMORY_TOOL,
+    USER_MESSAGE_TOOL,
 )
 
 MAX_REQUIRED_REMINDERS = 2
@@ -73,7 +81,7 @@ class AgentAssembler:
 
     def _finish(self, agent: Agent, *, creation: bool = False) -> None:
         """创建工具只留给带队的智能体。默认执行者的工具范围包含所有分类，所以要单独排除。"""
-        excluded = {DELEGATE_TOOL, LOAD_IMAGES_TOOL, *KNOWLEDGE_TOOLS, *CONVERSATION_TOOLS}
+        excluded = {DELEGATE_TOOL, LOAD_IMAGES_TOOL, USER_MESSAGE_TOOL, *KNOWLEDGE_TOOLS, *CONVERSATION_TOOLS}
         if not creation:
             excluded.add(CREATION_TOOL)
         agent.restrict_tools(set(agent.tool_names()) - excluded)
@@ -88,6 +96,13 @@ class AgentAssembler:
         """只给执行者开放。会话没有选择知识库，或者里面还没有资料时，看不到这些工具。"""
         agent.grant_tools(*KNOWLEDGE_TOOLS)
         _insert_after_tools(agent, KnowledgeProvider())
+
+    @staticmethod
+    def allow_user_messages(agent: Agent) -> None:
+        """只给主智能体开放：运行中能读到用户新发的消息，也能给用户发消息。"""
+        agent.guidance = []
+        agent.grant_tools(USER_MESSAGE_TOOL)
+        agent.guides.append(USER_MESSAGE_GUIDE)
 
     @staticmethod
     def allow_conversations(agent: Agent, peers: Sequence[dict[str, Any]], *, dispatch: bool) -> None:
@@ -108,7 +123,8 @@ class AgentAssembler:
             Delegate(item.agent_id, item.name, item.description, item.agent_id in scope.required)
             for item in scope.available.values()))
         _insert_after_tools(agent, DelegatesProvider())
-        agent.guides.append(DELEGATION_GUIDE)
+        # 回答由主智能体写，所以只有它需要知道怎样引用产物。
+        agent.guides += [DELEGATION_GUIDE, ARTIFACT_GUIDE]
 
         reminders = 0
 

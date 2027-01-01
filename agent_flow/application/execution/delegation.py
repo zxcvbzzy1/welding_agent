@@ -8,6 +8,7 @@ from application.execution.assembler import TEMPORARY_KINDS, AgentAssembler
 from application.execution.executor import AgentExecutionService
 from application.ports.agents import Observer
 from domain.agent.agent import Agent
+from domain.agent.artifacts import artifact_list
 from domain.agent.images import ImageReference
 from domain.tool import ToolError
 
@@ -37,7 +38,10 @@ class DelegationService:
         async with slots:
             async with self._events.execution(child):
                 with self._observer.agent(child, "execute"):
-                    return await self._executor.execute(child, task, images=references, keep_history=False)
+                    final = await self._executor.execute(child, task, images=references, keep_history=False)
+        # 主智能体看不到对方的工具结果，要附上产物清单才能在回答里引用。
+        artifacts = artifact_list(child.artifacts)
+        return f"{final}\n\n{artifacts}" if artifacts else final
 
     def _create(self, parent: Agent, agent_id: str, agent_type: str) -> Agent:
         if bool(agent_id) == bool(agent_type):

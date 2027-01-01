@@ -16,7 +16,7 @@ DEPLOY = Tool(
     description=(
         "后台部署：当用户说'部署'时调用。把一组文件作为静态网页托管，"
         "或用一条常驻命令(如 uvicorn/flask/node)启动一个后端，分配 0.0.0.0 端口"
-        "并返回可预览地址；前端会出现可一键关闭端口的部署卡片。"
+        "并返回可预览地址和部署卡片的引用，用户可以在卡片上打开预览、关闭端口。"
     ),
     input_schema={
         "type": "object",
@@ -76,11 +76,11 @@ def deploy_tool(deployments: DeploymentService) -> ToolBinding:
                                             agent_id=context.agent.id, root=run.work_path, options=arguments)
         except (ValueError, OSError, RuntimeError) as exc:
             raise ToolError(f"部署失败: {exc}") from exc
-        # 启动失败也展示卡片，用户可以看到日志并重试。
-        await publish_artifact(context, "deploy", {**item, "type": "deploy", "metadata": {}, "editable": False,
-                                                   "downloadable": True})
+        # 启动失败也创建卡片，用户可以看到日志并重试。
+        reference = await publish_artifact(context, "deploy", {**item, "type": "deploy", "metadata": {}, "editable": False,
+                                                               "downloadable": True})
         if item["status"] != "running":
-            raise ToolError(f"部署失败: {item['error'] or '未知错误'}")
+            raise ToolError(f"部署失败: {item['error'] or '未知错误'}。部署卡片的引用：{reference}")
         return (f"部署成功: {item['url']} (deployment_id={item['deployment_id']}, kind={item['kind']})。"
-                "可在卡片上一键关闭。")
+                f"部署卡片的引用：{reference}")
     return ToolBinding(DEPLOY, handle, review_deploy)

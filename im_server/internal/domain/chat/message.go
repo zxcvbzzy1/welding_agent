@@ -28,7 +28,9 @@ const (
 
 // 系统写入或代发的消息的来源。
 const (
-	SourceReply    = "agent_reply"
+	SourceReply = "agent_reply"
+	// SourceProgress 是智能体在任务进行中发给用户的消息。
+	SourceProgress = "agent_message"
 	SourceQuestion = "human_question"
 	SourceAnswer   = "human_answer"
 	SourceCreation = "creation"
@@ -222,10 +224,12 @@ func FilePart(file domain.File) Part {
 // follow 让消息的状态跟随任务。
 func (m *Message) follow(runID, status string) { m.data.RunID, m.data.Status = runID, status }
 
-// contextText 返回消息的文字，并附上文件和产物的说明，用在历史和引用里。
+// contextText 按原来的顺序返回消息的文字，以及文件和产物的说明，用在历史和引用里。
 func (m *Message) contextText() string {
-	lines := append([]string{m.Text()}, m.types.collect(m.data.Parts, ContentType.Note)...)
-	return strings.TrimSpace(strings.Join(lines, "\n"))
+	lines := m.types.collect(m.data.Parts, func(kind ContentType, part Part) string {
+		return strings.TrimSpace(kind.Text(part) + "\n" + kind.Note(part))
+	})
+	return strings.Join(lines, "\n")
 }
 
 func (m *Message) senderName() string {

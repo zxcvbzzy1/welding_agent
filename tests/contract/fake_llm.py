@@ -7,10 +7,13 @@
 - ``[[ask]]``     先调用 ask_user 提问，得到回答后结束
 - ``[[bash]]``    先调用一次 bash，再结束
 - ``[[cite]]``    结束时列出上下文里出现过的知识库引用链接，可以和下面的工具调用一起写
+- ``[[show]]``    结束时在两段文字中间引用最近创建的一个产物，和下面的工具调用一起写
 - ``[[slow]]``    缓慢输出约 60 秒，用来测试取消
 - ``[[linger]]``  缓慢输出约 2 秒，用来在回答写完之前再发消息
 - ``[[fail]]``    返回 HTTP 400
 - ``[[tool 工具名 {参数}]]``  依次调用这些工具，再结束。可以写多个，只调用这次请求提供的工具
+
+脚本参数里的 ``{{latest}}`` 换成最近创建的一个产物的引用。
 
 也模拟 ``/embeddings``：相同的字越多，向量越接近，用来检查知识库的向量检索。
 
@@ -25,12 +28,13 @@ import re
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-SCENARIO = re.compile(r"\[\[(echo|recall|cite|ask|bash|slow|linger|fail)\]\]")
+SCENARIO = re.compile(r"\[\[(echo|recall|cite|show|ask|bash|slow|linger|fail)\]\]")
 SCRIPT = re.compile(r"\[\[tool (\w+) (?={)")
 CURRENT = "\n用户需求："
 RESULT = "## 运行中收到的新消息（其他会话送回的结果）"
 MEMO = re.compile(r"MEMO-[0-9a-zA-Z]+")
 CITATION = re.compile(r"\[[^\[\]]+\]\(/knowledge/[^)\s]+\)")
+ARTIFACT = re.compile(r"\{\{artifact:[0-9a-f]+\}\}")
 QUESTION = {"questions": [
     {"question": "选哪个颜色？", "type": "single", "options": ["红色", "蓝色"]},
     {"question": "补充说明", "type": "text"},
@@ -71,11 +75,20 @@ def scripts(messages: list[dict], offered: set[str]) -> tuple[list[dict], int]:
     return calls, sum(message.get("role") == "tool" for message in messages[last:])
 
 
+def with_latest(call: dict, context: str) -> dict:
+    """把参数里的 {{latest}} 换成最近创建的产物。"""
+    latest = (ARTIFACT.findall(context) or [""])[-1]
+    return {**call, "arguments": {key: value.replace("{{latest}}", latest) if isinstance(value, str) else value
+                                  for key, value in call["arguments"].items()}}
+
+
 def final_text(scenario: str, context: str) -> str:
     if scenario == "recall":
         return "记得：" + "、".join(sorted(set(MEMO.findall(context))))
     if scenario == "cite":
         return "出处：" + "、".join(dict.fromkeys(CITATION.findall(context)))
+    if scenario == "show":
+        return "\n\n".join(["改动如下：", *ARTIFACT.findall(context)[-1:], "完成。"])
     return f"契约回复：{scenario}"
 
 
@@ -135,7 +148,7 @@ class Handler(BaseHTTPRequestHandler):
         if "submit_decision" in offered:
             final, call = "", {"tool_name": "submit_decision", "arguments": {"action": "continue", "reason": "契约测试"}}
         elif planned:
-            final, call = (final if scenario == "cite" else "契约回复：tool", None) if executed >= len(planned) else ("", planned[executed])
+            final, call = (final if scenario in {"cite", "show"} else "契约回复：tool", None) if executed >= len(planned) else ("", with_latest(planned[executed], context))
         deltas, reason = self._deltas(bool(body.get("tools")), scenario, final, call)
         if not body.get("stream"):
             message = {"role": "assistant", "content": "".join(d.get("content") or "" for d in deltas)}

@@ -149,7 +149,7 @@ class User:
         """等待一次执行的最终回复，返回文本。"""
         def probe():
             return next((m for m in self.messages(conversation_id)["items"]
-                         if m["sender_type"] == "agent" and m["run_id"] == run_id and m["status"] == "finished"), None)
+                         if m["metadata"].get("source") == "agent_reply" and m["run_id"] == run_id), None)
         parts = wait_until(probe, "智能体回复")["content_parts"]
         return "".join(part.get("text", "") for part in parts if part["type"] == "text")
 

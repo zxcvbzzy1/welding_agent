@@ -45,7 +45,7 @@ type TaskData struct {
 	// StatusChanged 表示任务的状态刚刚改变；Changed 表示界面上的任务需要更新。
 	StatusChanged bool
 	Changed       bool
-	// Artifacts 是运行过程中展示过的产物。
+	// Artifacts 是运行过程中创建的产物。
 	Artifacts []Artifact
 	// Item 是 agent_flow 返回的提问或审批记录。
 	Item map[string]any
@@ -147,8 +147,9 @@ type VisibleAgent struct {
 	Type string
 }
 
-// Artifact 是运行过程中展示的一个产物，Data 是产物卡片的内容。
+// Artifact 是运行过程中创建的一个产物，Data 是产物卡片的内容。Ref 是智能体在回答里引用它的编号，旧的事件里没有。
 type Artifact struct {
+	Ref       string
 	EventID   string
 	RunID     string
 	AgentID   string

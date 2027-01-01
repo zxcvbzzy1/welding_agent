@@ -2,21 +2,23 @@
 from __future__ import annotations
 
 import asyncio
+import uuid
 from functools import partial
 from pathlib import Path
 from typing import Any
 
 from application.tooling.binding import ToolBinding, ToolContext
 from application.welding.previews import WeldingPreviews
+from domain.agent.artifacts import CreatedArtifact
 from domain.tool import Tool, ToolError
 
 INLINE_ARTIFACT = Tool(
     name="inline_artifact",
     description=(
-        "创建消息内联产物展示，支持普通消息、图片消息、diff 卡片、"
-        "可编辑文档预览、网页预览、点云预览和机械臂轨迹仿真。图片可通过 image.file_path 读取工作目录内的本地图片。"
+        "创建可以放进回答的产物卡片，支持图片、diff、可编辑文档、网页、点云预览和机械臂轨迹仿真。用户要求有产物时使用。"
+        "结果里的 reference 是这个产物的引用，写进最终回答的位置就是卡片显示的位置。"
+        "图片可通过 image.file_path 读取工作目录内的本地图片。"
         "点云优先使用 point_cloud.file_id（上传文件 ID）或 file_path（工作目录内的本地 PLY 路径），无需启动 HTTP 服务。"
-        "当用户命令有产物要求时，调用这个展示产物"
     ),
     field="system",
     input_schema={
@@ -145,8 +147,12 @@ def build_artifact(kind: str, params: dict[str, Any]) -> dict[str, Any]:
     return artifact
 
 
-async def publish_artifact(context: ToolContext, kind: str, artifact: dict[str, Any]) -> None:
-    await context.publish(f"artifacts.{kind}", {"artifact_type": kind, "artifact": artifact})
+async def publish_artifact(context: ToolContext, kind: str, artifact: dict[str, Any]) -> str:
+    """返回产物的引用，工具要把它写进结果，智能体才能放进回答。"""
+    created = CreatedArtifact(uuid.uuid4().hex[:6], kind, str(artifact.get("title") or ""))
+    await context.publish(f"artifacts.{kind}", {"artifact_type": kind, "ref": created.ref, "artifact": artifact})
+    context.agent.artifacts.append(created)
+    return created.reference
 
 
 async def _handle(previews: WeldingPreviews, context: ToolContext, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -161,9 +167,9 @@ async def _handle(previews: WeldingPreviews, context: ToolContext, arguments: di
     except (KeyError, OSError, ValueError) as exc:
         detail = exc.args[0] if isinstance(exc, KeyError) else exc
         raise ToolError(f"内联产物创建失败: {detail}") from exc
-    await publish_artifact(context, kind, artifact)
+    reference = await publish_artifact(context, kind, artifact)
     # 内容模型自己写过，不需要再返回一遍。
-    return {"artifact_type": kind, "title": artifact["title"], "status": "已展示给用户"}
+    return {"artifact_type": kind, "title": artifact["title"], "reference": reference, "status": "已创建"}
 
 
 def inline_artifact_tool(previews: WeldingPreviews) -> ToolBinding:

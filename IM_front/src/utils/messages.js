@@ -5,10 +5,18 @@ export function formatDateTime(seconds) { return seconds ? new Date(seconds * 10
 
 export function clip(text, length) { return text.length > length ? `${text.slice(0, length)}…` : text }
 
+/** 复制、引用和列表里的摘要。产物只留标题，没有放进回答的产物不算在内。 */
 export function plainText(message) {
-  return (message?.content_parts || [])
-    .map(part => part.text || part.diff || part.title || part.name || part.url || '')
+  return splitParts(message).parts
+    .map(({ part }) => part.type === 'artifact' ? part.title : part.text || part.diff || part.title || part.name || part.url || '')
     .filter(Boolean).join('\n').trim()
+}
+
+/** 分开回答的内容和智能体没有引用的产物。index 是原来的位置。单独查看一个产物时不折叠。 */
+export function splitParts(message) {
+  const items = (message?.content_parts || []).map((part, index) => ({ part, index }))
+  const parts = items.filter(({ part }) => !part.metadata?.unplaced)
+  return parts.length ? { parts, others: items.filter(({ part }) => part.metadata?.unplaced) } : { parts: items, others: [] }
 }
 
 export function quoteSummary(message) { return clip(plainText(message), 80) || '（无文本内容）' }

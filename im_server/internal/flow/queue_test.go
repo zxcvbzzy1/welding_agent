@@ -257,3 +257,68 @@ func TestQueueKeepsTheOrderOfSending(t *testing.T) {
 	require.Len(t, started, 2)
 	assert.Equal(t, "二", started[1].Prompt)
 }
+
+func sent(id, content string, at clock.Seconds) interfaces.StreamItem {
+	item := emit(id, event.MessageSent, map[string]any{"text": content})
+	item.Event.CreatedAt = at
+	return item
+}
+
+func TestAgentAnswersDuringTheRun(t *testing.T) {
+	a := newApp(t)
+	conversationID, first := a.start(t, text("写报告"))
+	a.working(t, first.Run.ID)
+	second := a.say(t, conversationID, "用中文")
+	answer := sent("m1", " 好的，用中文。 ", readAt+1)
+	a.working(t, first.Run.ID, read(second.Message.ID), answer, answer, sent("m2", "资料不全", readAt+2), sent("m3", " ", readAt+3))
+
+	found := a.from(chat.SenderAgent)
+	require.Len(t, found, 2, "重复的事件只保存一次，空的不保存")
+	assert.Equal(t, text("好的，用中文。"), found[0].Parts)
+	assert.Equal(t, []string{second.Message.ID, ""}, []string{found[0].ReplyTo, found[1].ReplyTo}, "只引用刚读到的那一条")
+	assert.Equal(t, []any{first.Run.ID, chat.SourceProgress, readAt + 1, task.DefaultLeadID},
+		[]any{found[0].RunID, found[0].Metadata["source"], found[0].CreatedAt, found[0].SenderID})
+
+	a.stop(t, first.Run.ID, interfaces.RunCancelled)
+	assert.Len(t, a.from(chat.SenderAgent), 2, "停止以后仍然保留")
+	_, err := a.Regenerate(t.Context(), user, conversationID, first.Message.ID, "")
+	require.NoError(t, err)
+	assert.Empty(t, a.from(chat.SenderAgent))
+}
+
+func TestAgentMessagesAreRestoredAfterDisconnect(t *testing.T) {
+	a := newApp(t)
+	conversationID, first := a.start(t, text("一"))
+	a.working(t, first.Run.ID)
+	// 事件流断开后任务已经结束，中间的事件没有收到。
+	a.w.Flow.Stream = []interfaces.StreamItem{emit("9", task.EventFinished, nil), sent("m1", "先说明一下", first.Message.CreatedAt+0.5)}
+	a.w.Flow.Result = finished("好")
+	require.NoError(t, a.tracker.Follow(t.Context(), first.Run.ID))
+	require.Len(t, a.from(chat.SenderAgent), 2)
+
+	next := a.say(t, conversationID, "二")
+	a.finish(t, next.Run.ID, "好")
+	history := a.w.Flow.Started[len(a.w.Flow.Started)-1].History
+	var contents []string
+	for _, turn := range history {
+		contents = append(contents, turn.Role+"："+turn.Content)
+	}
+	assert.Contains(t, contents, "assistant：先说明一下")
+}
+
+func TestAgentMessageShowsTheArtifactsCreatedSoFar(t *testing.T) {
+	a := newApp(t)
+	_, first := a.start(t, text("写报告"))
+	a.w.Flow.EventsErr = fault.New(fault.KindUnavailable, "暂时不可用")
+	message := sent("m1", "先看初稿：\n\n{{artifact:r1}}", readAt)
+	draft := emit("2", "artifacts.created", map[string]any{"ref": "r1", "artifact": map[string]any{"type": "document", "title": "初稿"}})
+	a.working(t, first.Run.ID, draft, message)
+	assert.Empty(t, a.from(chat.SenderAgent), "读不到产物时不保存，由后台重试")
+
+	a.w.Flow.EventsErr = nil
+	a.working(t, first.Run.ID, draft, message)
+	found := a.from(chat.SenderAgent)
+	require.Len(t, found, 1)
+	require.Len(t, found[0].Parts, 2)
+	assert.Equal(t, []string{chat.PartText, chat.PartArtifact}, []string{found[0].Parts[0].Type, found[0].Parts[1].Type})
+}

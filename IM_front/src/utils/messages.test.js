@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { diffRows, diffSegments } from './diffSegments.js'
-import { plainText, regenerateTarget, selectionPrompt } from './messages.js'
+import { plainText, regenerateTarget, selectionPrompt, splitParts } from './messages.js'
 
 test('只有回复和没有得到回复的用户消息可以重新执行', () => {
   assert.equal(regenerateTarget({ message_id: 'b', sender_type: 'agent', metadata: { source: 'agent_reply', reply_to: 'a' } }), 'a')
@@ -13,6 +13,16 @@ test('只有回复和没有得到回复的用户消息可以重新执行', () =>
 test('消息摘要包含文字和附件名称', () => {
   assert.equal(plainText({ content_parts: [{ type: 'text', text: '你好' }, { type: 'file', name: 'a.txt' }, { type: 'file' }] }), '你好\na.txt')
   assert.equal(plainText(null), '')
+})
+
+test('没有引用的产物折叠，单独查看时不折叠', () => {
+  const artifact = (title, unplaced) => ({ type: 'artifact', title, text: '全文', metadata: { artifact: { title }, ...(unplaced && { unplaced }) } })
+  const message = { content_parts: [{ type: 'text', text: '改好了' }, artifact('甲'), { type: 'text', text: '完' }, artifact('乙', true)] }
+  const { parts, others } = splitParts(message)
+  assert.deepEqual([parts.map(item => item.index), others.map(item => item.index)], [[0, 1, 2], [3]])
+  assert.equal(plainText(message), '改好了\n甲\n完')
+  assert.deepEqual(splitParts({ content_parts: [artifact('乙', true)] }).others, [])
+  assert.deepEqual(splitParts(null), { parts: [], others: [] })
 })
 
 test('选区修改的消息包含文件、选区和要求', () => {

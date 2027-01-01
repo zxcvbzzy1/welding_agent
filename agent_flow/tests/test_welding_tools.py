@@ -142,6 +142,12 @@ async def respond(flow, run_id, name):
                 if event["name"] in {"tool.succeeded", "tool.failed"} and event["payload"]["tool_name"] == name)
 
 
+async def reference(flow, run_id, name, kind):
+    """工具结果里的引用和产物的编号一致，智能体才能把卡片放进回答。"""
+    ref = next(event["payload"]["ref"] for event in await flow.events(run_id) if event["name"] == f"artifacts.{kind}")
+    return (await respond(flow, run_id, name))["respond"]["reference"] == f"{{{{artifact:{ref}}}}}"
+
+
 async def artifact(flow, run_id, kind):
     return next(event["payload"]["artifact"] for event in await flow.events(run_id) if event["name"] == f"artifacts.{kind}")
 
@@ -249,6 +255,7 @@ async def test_extract_and_simulate_through_service(flow, service):
     assert ("DELETE", "/api/v1/files/f1", b"") in service.requests
     card = await artifact(flow, result["run_id"], "robot_simulation")
     assert card["url"] == f"/api/im/robot-simulations/{SIMULATION}" and card["summary"] == {"seams": 1}
+    assert await reference(flow, result["run_id"], "robot_simulate_trajectory", "robot_simulation")
 
 
 async def test_cancelling_run_cancels_service_job(flow, service):
@@ -308,6 +315,7 @@ async def test_camera_capture_shows_card(flow):
     run = await flow.run()
     card = await artifact(flow, run["run_id"], "point_cloud")
     assert card["point_count"] == 20 and card["url"].endswith("/api/v1/files/a/b.ply") and card["source_label"] == "b.ply"
+    assert await reference(flow, run["run_id"], "camera_capture_point_cloud", "point_cloud")
 
 
 # ── 读取卡片的内容 ───────────────────────────────────────────────

@@ -1,11 +1,13 @@
 package flow_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"agenthub/internal/domain"
 	"agenthub/internal/domain/chat"
 	"agenthub/internal/domain/task"
 	"agenthub/internal/flow"
@@ -266,4 +268,35 @@ func TestEditsUseTheWorkspaceOfTheTask(t *testing.T) {
 	_, started := a.start(t, text("好"))
 	_, err := a.ApplyEdit(t.Context(), "other", started.Run.ID, "e")
 	assert.True(t, fault.Is(err, fault.KindNotFound))
+}
+
+// created 是创建产物的事件。
+func created(id, ref, title string) interfaces.StreamItem {
+	return emit(id, "artifacts.document", map[string]any{"ref": ref, "artifact": map[string]any{
+		"type": "document", "title": title, "content": title}})
+}
+
+func TestReplyPlacesReferencedArtifacts(t *testing.T) {
+	a := newApp(t)
+	_, started := a.start(t, text("好"))
+	stream := finishedStream()
+	a.w.Flow.Stream = slices.Concat(stream[:4:4], []interfaces.StreamItem{created("6", "a1", "甲"), created("7", "b2", "乙"),
+		created("8", "c3", "丙")}, stream[5:])
+	a.w.Flow.Result = finished("改动：\n\n{{artifact:b2}}\n\n完成。")
+	// 运行中的消息里已经出现过的产物，不再折叠列出。
+	_, _, err := a.Messages.SaveSystem(domain.NewCtx(t.Context(), user, domain.Request{}), chat.SystemDraft{ID: "progress",
+		ConversationID: started.Message.ConversationID, SenderType: chat.SenderAgent, RunID: started.Run.ID,
+		Parts: []chat.Part{{Type: chat.PartArtifact, Metadata: map[string]any{"artifact": map[string]any{
+			"type": "document", "title": "丙", "content": "丙"}}}},
+		Metadata: map[string]any{"source": chat.SourceProgress}})
+	require.NoError(t, err)
+	require.NoError(t, a.tracker.Follow(t.Context(), started.Run.ID))
+
+	replies := a.from(chat.SenderAgent)
+	require.Len(t, replies, 2)
+	parts := replies[slices.IndexFunc(replies, func(one interfaces.MessageRecord) bool { return one.ID != "progress" })].Parts
+	require.Len(t, parts, 4)
+	assert.Equal(t, []string{"改动：", "乙", "完成。", "甲"}, []string{parts[0].Text, parts[1].Title, parts[2].Text, parts[3].Title})
+	assert.NotContains(t, parts[1].Metadata, "unplaced")
+	assert.Equal(t, true, parts[3].Metadata["unplaced"])
 }

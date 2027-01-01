@@ -42,8 +42,9 @@ const result = computed(() => conversationResult(props.message))
 const delegated = computed(() => mine.value && props.message.metadata?.source === 'assistant')
 const status = computed(() => mine.value ? statusTag(props.message.status) : null)
 const related = computed(() => {
-  // 回复总是针对上一条用户消息，不用再显示一次引用。
-  if (props.message.metadata?.source) return null
+  // 最终回复总是针对启动任务的消息，不用再显示一次引用。运行中的答复要说明答复的是哪一条。
+  const source = props.message.metadata?.source
+  if (source && source !== 'agent_message') return null
   return chat.messages.find(item => item.message_id === (props.message.reply_to || props.message.quote_of)) || null
 })
 const rating = computed(() => props.message.metadata?.source === 'agent_reply' ? props.message.metadata.rating || '' : null)
