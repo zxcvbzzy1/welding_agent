@@ -13,7 +13,7 @@ mongo:
   database: agenthub_im_dev
 redis:
   url: ""                     # 必填，例如 redis://主机:6379/0
-  key_prefix: agenthub-dev:im # 必须是 agenthub-{env}:im
+  key_prefix: agenthub-dev:im # 可以自己取名，同一个 Redis 库里不能和其他环境、其他服务相同
 auth:
   session_ttl: 168h
 storage:

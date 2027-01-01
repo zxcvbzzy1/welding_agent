@@ -37,6 +37,12 @@ func TestParseDisabledPlugins(t *testing.T) {
 	assert.Equal(t, []string{"favorite"}, cfg.Plugins.Disabled)
 }
 
+func TestParseCustomKeyPrefix(t *testing.T) {
+	cfg, err := parse(strings.NewReader(strings.Replace(valid, "agenthub-dev:im", "my-team:im", 1)))
+	require.NoError(t, err)
+	assert.Equal(t, "my-team:im", cfg.Redis.KeyPrefix)
+}
+
 func TestLoadResolvesPathsFromTheConfigFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "im_server.yaml")
@@ -52,8 +58,8 @@ func TestParseRejects(t *testing.T) {
 		"环境名":      {"env: dev", "env: test", "env 必须是"},
 		"缺少环境":     {"env: dev", "", "env 必须是"},
 		"令牌太短":     {token, "short", "agent_flow.token"},
-		"旧的键前缀":    {"agenthub-dev:im", "agenthub", "redis.key_prefix"},
-		"用错环境前缀":   {"agenthub-dev:im", "agenthub-prod:im", "redis.key_prefix"},
+		"键前缀为空":    {"agenthub-dev:im", "", "redis.key_prefix"},
+		"键前缀只有空格":  {"agenthub-dev:im", "  ", "redis.key_prefix"},
 		"Redis 为空": {"redis://127.0.0.1/0", "", "redis.url"},
 		"写错字段名":    {"database:", "databse:", "databse"},
 	}
