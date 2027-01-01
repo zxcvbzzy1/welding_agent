@@ -46,7 +46,7 @@ type Mongo struct {
 	Database string `yaml:"database"`
 }
 
-// Redis 是事件推送使用的 Redis。
+// Redis 是事件推送使用的 Redis。KeyPrefix 可以自己取，共用一个库的各套部署和服务不能相同。
 type Redis struct {
 	URL       string `yaml:"url"`
 	KeyPrefix string `yaml:"key_prefix"`
@@ -119,6 +119,7 @@ func (c Config) validate() error {
 		{"mongo.url", c.Mongo.URL},
 		{"mongo.database", c.Mongo.Database},
 		{"redis.url", c.Redis.URL},
+		{"redis.key_prefix", c.Redis.KeyPrefix},
 		{"storage.root", c.Storage.Root},
 	}
 	for _, field := range required {
@@ -128,9 +129,6 @@ func (c Config) validate() error {
 	}
 	if len(c.AgentFlow.Token) < minTokenLen {
 		errs = append(errs, fmt.Errorf("agent_flow.token 至少 %d 个字符", minTokenLen))
-	}
-	if want := "agenthub-" + c.Env + ":im"; c.Redis.KeyPrefix != want {
-		errs = append(errs, fmt.Errorf("redis.key_prefix 必须是 %s", want))
 	}
 	if c.Auth.SessionTTL < time.Minute {
 		errs = append(errs, errors.New("auth.session_ttl 至少 1m"))

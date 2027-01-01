@@ -224,7 +224,8 @@ cd IM_front && npm run lint && npm test && npm run build
 - 前端构建后由 nginx 提供，`/api/` 转发到 `im_server`，示例见 [deploy/nginx.im.conf.example](deploy/nginx.im.conf.example)。
 - 两个服务不在同一台机器时，必须给 gRPC 配置证书：`grpc.tls_cert`、`grpc.tls_key` 和 `agent_flow.tls_ca`。
 - 智能体部署出来的网页运行在 `agent_flow` 所在机器的 8200–8399 端口，没有登录校验，知道地址的人都能打开。
-- `env: prod` 时，两个服务使用 `agenthub-prod:*` 前缀，Langfuse 只上报元数据。
+- `env: prod` 时，Langfuse 只上报元数据。
+- 两个服务的 `redis.key_prefix` 可以自己取名，不随 `env` 变化。多套部署共用一个 Redis 库时，每套、每个服务的前缀都不能相同，例如生产环境用 `agenthub-prod:im` 和 `agenthub-prod:flow`。
 - 监控使用自己部署的 Langfuse，配置在 `deploy/langfuse/`。`langfuse.base_url` 留空时不上报。
 
 ## 安全
