@@ -2,12 +2,18 @@ from __future__ import annotations
 
 import asyncio
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, TypeVar
 
 from domain.context.short_term_memory import ShortTermMemory, memory_field
 from domain.ctx import Ctx
+from domain.text import EstimatedTokenCounter
+
+_counter = EstimatedTokenCounter()
+T = TypeVar("T")
+# 压缩后的历史以这段文字开头，用量统计据此把它归入工具反馈。
+TOOL_SUMMARY_TITLE = "## 先前工具反馈：重要事实、已有决策与未完成事项（矛盾时以后面的反馈为准）\n"
 
 
 @dataclass
@@ -38,10 +44,6 @@ class ContextStrategy(ABC):
 
     def __or__(self, other: ContextStrategy) -> StrategyPipeline:
         return StrategyPipeline([self, other])
-
-    async def prepare(self, memory, field, c, *, summarize=None, notify=None):
-        """Optional asynchronous preparation; rendering remains synchronous."""
-        return None
 
 
 class ItemStrategy(ContextStrategy, ABC):
@@ -84,10 +86,6 @@ class StrategyPipeline(ContextStrategy):
     def __or__(self, other: ContextStrategy) -> StrategyPipeline:
         return StrategyPipeline([*self._strategies, other])
 
-    async def prepare(self, memory, field, c, **callbacks):
-        for strategy in self._strategies:
-            await strategy.prepare(memory, field, c, **callbacks)
-
 
 
 
@@ -129,33 +127,59 @@ async def summarize_history(summarize, history: list[tuple[str, str]], recent: l
 
 
 class CompactHistoryStrategy(FullHistoryStrategy):
-    """Summarize historical facts, retaining recent observations verbatim."""
+    """输入接近上下文上限时，把较早的工具反馈归纳成摘要，最新的几轮保留原文。"""
 
     summary_key = "__previous_tool_feedback__"
+    # 达到这个比例就放不下了，剩下的空间留给模型输出。
+    full_ratio = 0.95
+    # 保留的原文最多占上下文的这个比例。
+    keep_ratio = 0.2
 
-    def __init__(self, threshold: int = 100, keep_recent: int = 10):
-        if threshold <= keep_recent or keep_recent < 1:
-            raise ValueError("压缩阈值必须大于保留原文的条数")
-        self.threshold, self.keep_recent = threshold, keep_recent
+    def __init__(self, trigger_ratio: float = 0.9, keep_recent: int = 10):
+        if not self.keep_ratio < trigger_ratio <= self.full_ratio or keep_recent < 1:
+            raise ValueError(f"触发压缩的比例必须大于 {self.keep_ratio}，不超过 {self.full_ratio}，并且至少保留 1 条原文")
+        self.trigger_ratio, self.keep_recent = trigger_ratio, keep_recent
 
-    async def prepare(self, memory, field, c, *, summarize=None, notify=None):
+    def due(self, tokens: int, window: int) -> bool:
+        return tokens >= window * self.trigger_ratio
+
+    def full(self, tokens: int, window: int) -> bool:
+        return tokens > window * self.full_ratio
+
+    def older(self, rounds: Sequence[tuple[int, int]], window: int, *, force: bool = False) -> int:
+        """rounds 是每一轮的反馈条数和 token 数，返回从最早开始有多少轮需要归纳。
+
+        最新一轮总是保留。force 表示已经放不下：没有更早的内容时，连保留的部分也归纳。
+        """
+        count = tokens = 0
+        for index in range(len(rounds) - 1, -1, -1):
+            count, tokens = count + rounds[index][0], tokens + rounds[index][1]
+            if index + 1 < len(rounds) and (count > self.keep_recent or tokens > window * self.keep_ratio):
+                return index + 1
+        return len(rounds) if force else 0
+
+    async def compact(self, memory: ShortTermMemory, field: memory_field, window: int, *, force: bool = False,
+                      summarize=None, notify=None) -> bool | None:
+        """压缩短期记忆里的反馈。返回是否成功，没有可以压缩的内容时返回 None。"""
         snapshot = memory.iter_field(field)
-        if len(snapshot) < self.threshold:
-            return
+        # 第一条是上次的摘要时，和这次的内容一起归纳，只剩摘要时不再压缩。
+        start = int(bool(snapshot) and snapshot[0][0] == self.summary_key)
+        older = self.older([(1, _counter.count(raw)) for _, raw in snapshot[start:]], window, force=force)
+        if not older:
+            return None
+        replaced, recent = snapshot[:start + older], snapshot[start + older:]
+
         async def emit(phase, **details):
             if notify is not None:
                 await notify(phase, {"field": field, "before_items": len(snapshot), **details})
         await emit("started")
-        recent = snapshot[-self.keep_recent:]
         try:
-            summary = await summarize_history(summarize, snapshot[:-self.keep_recent], recent)
+            summary = await summarize_history(summarize, replaced, recent)
         except Exception as exc:
             await emit("failed", error=str(exc))
-            return
-        recent_text = "\n\n".join(f"### {name}\n{raw}" for name, raw in recent)
-        combined = ("## 先前工具反馈：重要事实、已有决策与未完成事项\n" + summary +
-                    "\n\n## 最新工具反馈原文（矛盾时以较新反馈为准）\n" + recent_text)
-        committed = memory.replace_prefix(field, snapshot, [(self.summary_key, combined)])
+            return False
+        entry = (self.summary_key, TOOL_SUMMARY_TITLE + summary)
+        committed = memory.replace_prefix(field, replaced, [entry])
         try:
             await emit("finished" if committed else "failed", after_items=len(memory.iter_field(field)),
                        **({} if committed else {"error": "压缩期间记忆前缀已变更，保留原文"}))
@@ -164,8 +188,9 @@ class CompactHistoryStrategy(FullHistoryStrategy):
                 # A completion notification can itself pause at the runtime guard.
                 # Cancellation/revocation there must retain the original feedback;
                 # compare the prefix so a concurrent reset is never rolled back.
-                memory.replace_prefix(field, [(self.summary_key, combined)], snapshot)
+                memory.replace_prefix(field, [entry], replaced)
             raise
+        return committed
 
 
 def history_compaction(providers: Iterable[Any]) -> CompactHistoryStrategy:
@@ -175,6 +200,31 @@ def history_compaction(providers: Iterable[Any]) -> CompactHistoryStrategy:
         if getattr(provider, "field", None) == "tool_respond" and isinstance(strategy, CompactHistoryStrategy):
             return strategy
     return CompactHistoryStrategy()
+
+
+class ContextTooLarge(RuntimeError):
+    def __init__(self):
+        super().__init__("输入超过模型的上下文容量，并且没有可以压缩的工具反馈。请缩短消息，减少收藏、记忆等固定内容，或新建会话")
+
+
+async def fit_window(rule: CompactHistoryStrategy, window: int, *, build: Callable[[], T], measure: Callable[[T], int],
+                     compact: Callable[[bool], Awaitable[bool | None]],
+                     confirm_retry: Callable[[], Awaitable[None]]) -> T:
+    """拼出这次调用的输入，达到触发比例时先压缩。压缩失败但还放得下时照常继续，放不下时询问用户是否重试。"""
+    content = build()
+    tokens = measure(content)
+    while rule.due(tokens, window):
+        force = rule.full(tokens, window)
+        compacted = await compact(force)
+        content = build()
+        tokens = measure(content)
+        if not rule.full(tokens, window):
+            break
+        if compacted is None and force:
+            raise ContextTooLarge()
+        if compacted is False:
+            await confirm_retry()
+    return content
 
 
 class LatestOnlyStrategy(ContextStrategy):

@@ -34,7 +34,7 @@ class StreamingTextModel:
         with self._observer.generation(agent, role, gateway.model, messages) as span:
             async with self._calls.call(agent, role, gateway, messages, measured=role not in INTERNAL_ROLES) as call:
                 parts: list[str] = []
-                stream = gateway.stream_chat(messages, max_tokens=max_tokens, progress=call.report,
+                stream = gateway.stream_chat(messages, max_tokens=max_tokens or call.max_tokens, progress=call.report,
                                              metrics=call.metrics, call_id=call.id)
                 async with aclosing(stream) as deltas:
                     async for delta in deltas:

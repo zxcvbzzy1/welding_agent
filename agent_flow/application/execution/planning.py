@@ -6,7 +6,7 @@ from typing import Any
 
 from application.events import RunEvents
 from application.execution.executor import AgentExecutionService
-from application.ports.agents import AgentRunner, AgentTextModel, Observer
+from application.ports.agents import AgentRunner, AgentTextModel, ModelCalls, Observer
 from domain.agent.agent import Agent
 from domain.agent.prompts import PLAN_SUMMARY
 
@@ -33,8 +33,8 @@ class PlanProgress:
 
 class AgentPlanCrew:
     def __init__(self, runner: AgentRunner, executor: AgentExecutionService, model: AgentTextModel,
-                 events: RunEvents, observer: Observer, progress: PlanProgress):
-        self._runner, self._executor, self._model = runner, executor, model
+                 calls: ModelCalls, events: RunEvents, observer: Observer, progress: PlanProgress):
+        self._runner, self._executor, self._model, self._calls = runner, executor, model, calls
         self._events, self._observer, self._progress = events, observer, progress
 
     async def generate_plan(self, planner: Agent, executor_ids: list[str]) -> list[dict]:
@@ -50,13 +50,19 @@ class AgentPlanCrew:
     async def summarize(self, planner: Agent) -> str:
         async with self._events.execution(planner, phase="summarize"):
             with self._observer.agent(planner, "summarize"):
-                await planner.context_engine.prepare(planner.ctx)
-                final = await self._model.complete(planner, [
-                    {"role": "system", "content": f"{planner.system_prompt()}\n\n{PLAN_SUMMARY}"},
-                    {"role": "user", "content": planner.context_engine.build(planner.ctx)},
-                    *({"role": "user", "content": text} for text in planner.guidance or [])], role=SUMMARY_ROLE)
+                final = await self._model.complete(planner, await self._summary_messages(planner), role=SUMMARY_ROLE)
                 await self._events.publish_agent(planner, "planner.final", {"planner_id": planner.id, "final": final})
                 return final
+
+    async def _summary_messages(self, planner: Agent) -> list[dict[str, Any]]:
+        def messages(text: str) -> list[dict[str, Any]]:
+            return [{"role": "system", "content": f"{planner.system_prompt()}\n\n{PLAN_SUMMARY}"},
+                    {"role": "user", "content": text},
+                    *({"role": "user", "content": item} for item in planner.guidance or [])]
+        return await planner.context_engine.fit(
+            planner.ctx, self._model.limits(planner).context_window, messages,
+            measure=lambda items: self._calls.input_tokens(planner, items),
+            confirm_retry=lambda: self._calls.confirm_retry(planner))
 
     async def execute(self, executor: Agent, prompt: str, step_id: str) -> None:
         async with self._events.execution(executor, step_id=step_id,

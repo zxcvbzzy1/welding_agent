@@ -95,11 +95,12 @@ class JsonAgentRunner:
 
     async def _infer(self, agent: Agent, role: str, system: str) -> str:
         gateway = self._models.gateway(agent)
-        messages = await self._messages(agent, role, system)
+        messages = await self._messages(agent, system)
         with self._observer.generation(agent, role, gateway.model, messages) as span:
             async with self._calls.call(agent, role, gateway, messages) as call:
                 parts: list[str] = []
-                stream = gateway.stream_chat(messages, progress=call.report, metrics=call.metrics, call_id=call.id)
+                stream = gateway.stream_chat(messages, max_tokens=call.max_tokens, progress=call.report,
+                                             metrics=call.metrics, call_id=call.id)
                 async with aclosing(stream) as deltas:
                     async for delta in deltas:
                         parts.append(delta)
@@ -109,21 +110,18 @@ class JsonAgentRunner:
             span.finish(text)
         return text
 
-    async def _messages(self, agent: Agent, role: str, system: str) -> list[dict[str, Any]]:
-        engine, gateway = agent.context_engine, self._models.gateway(agent)
+    async def _messages(self, agent: Agent, system: str) -> list[dict[str, Any]]:
         await self._guidance.collect(agent)
-        await engine.prepare(agent.ctx)
-        text = engine.build(agent.ctx)
-        while True:
-            images = _image_blocks(agent)
+        images = _image_blocks(agent)
+
+        def messages(text: str) -> list[dict[str, Any]]:
             content = [{"type": "text", "text": text}, *images] if images else text
-            messages = [{"role": "system", "content": system}, {"role": "user", "content": content},
-                        *({"role": "user", "content": item} for item in agent.guidance or [])]
-            if not self._calls.over_capacity(agent, role, gateway, messages):
-                return messages
-            await self._calls.confirm_retry(agent)
-            await engine.prepare(agent.ctx)
-            text = engine.refresh_tool_sections()
+            return [{"role": "system", "content": system}, {"role": "user", "content": content},
+                    *({"role": "user", "content": item} for item in agent.guidance or [])]
+        return await agent.context_engine.fit(
+            agent.ctx, self._models.gateway(agent).context_window, messages,
+            measure=lambda items: self._calls.input_tokens(agent, items),
+            confirm_retry=lambda: self._calls.confirm_retry(agent))
 
 
 def _image_blocks(agent: Agent) -> list[dict[str, Any]]:

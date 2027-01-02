@@ -12,7 +12,7 @@ from typing import Any
 
 from application.events import RunEvents
 from application.execution.context_snapshot import ContextSnapshots
-from application.execution.context_usage import context_components, usage_of
+from application.execution.context_usage import TokenCalibration, context_components, usage_of
 from application.execution.questions import SystemQuestions
 from application.metrics.service import ModelPerformanceService
 from application.ports.agents import ModelLimits
@@ -25,7 +25,7 @@ log = logging.getLogger(__name__)
 MERGE_SECONDS = 0.05
 DELIVERY_SECONDS = 2
 CAPACITY_QUESTION = [{
-    "question": "当前输入超过模型上下文容量，是否重试压缩？压缩失败的原始反馈仍然保留。",
+    "question": "压缩上下文失败，当前输入超过模型上下文容量，是否重试压缩？原始反馈仍然保留。",
     "type": "single", "options": ["重试压缩", "取消本次任务"]}]
 
 
@@ -71,8 +71,8 @@ class TextStream:
 class ReportedCall:
     """一次模型调用。report 是同步的，网关可以直接当作进度回调使用。"""
 
-    def __init__(self, events: RunEvents, agent: Agent, role: str, model: str):
-        self.id, self.metrics = str(uuid.uuid4()), CallMetrics()
+    def __init__(self, events: RunEvents, agent: Agent, role: str, model: str, max_tokens: int):
+        self.id, self.metrics, self.max_tokens = str(uuid.uuid4()), CallMetrics(), max_tokens
         self._events, self._agent, self._role, self._model = events, agent, role, model
         self._started_at, self._started = time.time(), time.monotonic()
         self._statuses: asyncio.Queue = asyncio.Queue()
@@ -163,17 +163,21 @@ class ModelCallReporter:
     def __init__(self, events: RunEvents, questions: SystemQuestions, snapshots: ContextSnapshots,
                  performance: ModelPerformanceService | None = None):
         self._events, self._questions, self._snapshots, self._performance = events, questions, snapshots, performance
+        self._calibration = TokenCalibration()
 
     @asynccontextmanager
     async def call(self, agent: Agent, role: str, limits: ModelLimits, messages: list[dict[str, Any]],
                    tools: Sequence[Tool] = (), *, measured: bool = True):
-        """measured 为 False 时不更新用量，用于摘要这类内部调用。"""
+        """measured 为 False 时不更新用量，也不调整输出上限，用于摘要这类内部调用。"""
         await ensure_execution_active()
-        call, status = ReportedCall(self._events, agent, role, limits.model), "failed"
+        call, status = ReportedCall(self._events, agent, role, limits.model, limits.max_tokens), "failed"
         try:
             if measured:
-                components = context_components(agent, messages, tools)
+                estimated = context_components(agent, messages, tools)
+                components = self._calibration.apply(agent, estimated)
                 usage = usage_of(agent, role, limits, components, tools)
+                # 模型服务要求输入和输出合计不超过上下文容量，固定预留会让接近上限的请求被拒绝。
+                call.max_tokens = max(1, min(limits.max_tokens, limits.context_window - usage["input_tokens"]))
                 self._snapshots.save(agent, usage, components, tools)
                 await self._events.publish_context(agent, "context.usage.updated", {**usage, "call_id": call.id})
             await call.start()
@@ -188,14 +192,15 @@ class ModelCallReporter:
         else:
             status = "finished"
             call.report({"status": None, "terminal": True})
+            if measured:
+                self._calibration.learn(agent, estimated, call.metrics.prompt_tokens)
         finally:
             if self._performance:
                 self._performance.record(call.sample(status))
             await call.close()
 
-    def over_capacity(self, agent: Agent, role: str, limits: ModelLimits, messages: list[dict[str, Any]],
-                      tools: Sequence[Tool] = ()) -> bool:
-        return sum(item.tokens for item in context_components(agent, messages, tools)) > limits.context_window
+    def input_tokens(self, agent: Agent, messages: list[dict[str, Any]], tools: Sequence[Tool] = ()) -> int:
+        return sum(item.tokens for item in self._calibration.apply(agent, context_components(agent, messages, tools)))
 
     async def confirm_retry(self, agent: Agent) -> None:
         answer = await self._questions.ask(agent, CAPACITY_QUESTION)

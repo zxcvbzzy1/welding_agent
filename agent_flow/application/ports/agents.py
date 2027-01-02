@@ -10,8 +10,6 @@ from domain.agent.agent import Agent
 from domain.agent.images import ImageReference
 from domain.tool import Tool, ToolResult
 
-# 压缩后的历史以这段文字开头，用量统计据此把它归入工具反馈。
-TOOL_SUMMARY_TITLE = "## 先前工具反馈：重要事实、已有决策与未完成事项（矛盾时以后面的反馈为准）\n"
 # 运行中收到的消息都以这段文字开头。
 GUIDANCE_TITLE = "## 运行中收到的新消息"
 # 推理循环里每次模型调用的角色，写在运行事件和用量统计里。
@@ -34,6 +32,7 @@ class ModelCall(Protocol):
 
     id: str
     metrics: CallMetrics  # 由模型网关填写
+    max_tokens: int  # 这次调用最多输出多少，输入和输出合计不超过上下文容量
 
     def report(self, item: dict[str, Any]) -> None: ...
 
@@ -49,16 +48,15 @@ class ModelLimits(Protocol):
 
 
 class ModelCalls(Protocol):
-    """把模型调用的过程写成运行事件，并检查输入是否超过上下文容量。"""
+    """把模型调用的过程写成运行事件，并估算输入的 token 数。"""
 
     def call(self, agent: Agent, role: str, limits: ModelLimits, messages: list[dict[str, Any]],
              tools: Sequence[Tool] = (), *, measured: bool = True) -> AbstractAsyncContextManager[ModelCall]: ...
 
-    def over_capacity(self, agent: Agent, role: str, limits: ModelLimits, messages: list[dict[str, Any]],
-                      tools: Sequence[Tool] = ()) -> bool: ...
+    def input_tokens(self, agent: Agent, messages: list[dict[str, Any]], tools: Sequence[Tool] = ()) -> int: ...
 
     async def confirm_retry(self, agent: Agent) -> None:
-        """输入超过容量时询问用户；用户不重试则取消任务。"""
+        """压缩失败并且输入放不下时询问用户；用户不重试则取消任务。"""
         ...
 
 
