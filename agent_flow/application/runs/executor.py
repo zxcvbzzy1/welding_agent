@@ -15,7 +15,7 @@ from application.execution.images import with_image_references
 from application.execution.planning import AgentPlanCrew, PlanProgress
 from application.execution.questions import SystemQuestions
 from application.memory.coordinator import RunMemoryCoordinator
-from application.ports.agents import AgentRunner, AgentTextModel, ImageRuntime, Observer
+from application.ports.agents import AgentRunner, AgentTextModel, ImageRuntime, ModelCalls, Observer
 from application.ports.runtime import ExecutionControl
 from application.runs.state import RunStates
 from domain.agent.agent import Agent
@@ -55,12 +55,12 @@ class RunLimits:
 class RunExecutor:
     def __init__(self, *, states: RunStates, events: RunEvents, control: ExecutionControl,
                  agents: AgentDefinitions, assembler: AgentAssembler, executor: AgentExecutionService,
-                 runner: AgentRunner, model: AgentTextModel, images: ImageRuntime, inputs: RunInputs,
+                 runner: AgentRunner, model: AgentTextModel, calls: ModelCalls, images: ImageRuntime, inputs: RunInputs,
                  memory: RunMemoryCoordinator, questions: SystemQuestions, observer: Observer, knowledge: RunKnowledge,
                  limits: RunLimits, build_step_context: Callable[[str], Any]):
         self._states, self._events, self._control = states, events, control
         self._agents, self._assembler, self._executor = agents, assembler, executor
-        self._runner, self._model, self._images = runner, model, images
+        self._runner, self._model, self._calls, self._images = runner, model, calls, images
         self._inputs, self._memory, self._questions = inputs, memory, questions
         self._observer, self._limits, self._knowledge = observer, limits, knowledge
         self._build_step_context = build_step_context
@@ -129,7 +129,7 @@ class RunExecutor:
         planner, executors = self._plan_agents(record, scope)
         prompt = with_image_references(prompt, images)
         progress = PlanProgress(record["run_id"], self._states, self._events)
-        crew = AgentPlanCrew(self._runner, self._executor, self._model, self._events, self._observer, progress)
+        crew = AgentPlanCrew(self._runner, self._executor, self._model, self._calls, self._events, self._observer, progress)
         orchestrator = PlanOrchestrator(
             planner, executors, self._build_step_context(STEP_CONTEXT_ID), crew=crew, events=progress,
             on_invalid_replan=self._questions.clarify_replan, max_replan_rounds=self._limits.max_replan_rounds)

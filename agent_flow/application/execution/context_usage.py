@@ -4,17 +4,20 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
+from weakref import WeakKeyDictionary
 
-from application.ports.agents import GUIDANCE_TITLE, TOOL_SUMMARY_TITLE, ModelLimits
+from application.ports.agents import GUIDANCE_TITLE, ModelLimits
 from domain.agent.agent import Agent
+from domain.context.strategy import TOOL_SUMMARY_TITLE
 from domain.execution import current_execution_id
 from domain.text import EstimatedTokenCounter
 from domain.tool import Tool
 
 IMAGE_TOKENS = 1024
 TOOL_OUTPUT = "tool_output"
+IMAGES = "images"
 _counter = EstimatedTokenCounter()
 
 
@@ -90,8 +93,29 @@ def context_components(agent: Agent, messages: list[dict[str, Any]], tools: Sequ
         # 工具定义由单独的字段发送，模型在系统指令之后读到它。
         components.insert(1, Component("tools", "available_tools", _counter.count(definitions), definitions))
     if images:
-        components.append(Component("images", "images", images * IMAGE_TOKENS))
+        components.append(Component(IMAGES, IMAGES, images * IMAGE_TOKENS))
     return components
+
+
+class TokenCalibration:
+    """用模型服务返回的输入 token 数修正估算。每个智能体单独记录，内容不同，偏差也不同。"""
+
+    # 个别兼容接口返回的数量不可信，限制修正的幅度。
+    LOWEST, HIGHEST = 0.5, 4.0
+
+    def __init__(self):
+        self._scales: WeakKeyDictionary[Agent, float] = WeakKeyDictionary()
+
+    def apply(self, agent: Agent, components: list[Component]) -> list[Component]:
+        scale = self._scales.get(agent, 1.0)
+        return [item if item.name == IMAGES else replace(item, tokens=round(item.tokens * scale)) for item in components]
+
+    def learn(self, agent: Agent, components: list[Component], actual: int | None) -> None:
+        """components 是修正前的估算。图片按固定数量估算，不参与修正。"""
+        images = sum(item.tokens for item in components if item.name == IMAGES)
+        text = sum(item.tokens for item in components) - images
+        if actual and text:
+            self._scales[agent] = min(self.HIGHEST, max(self.LOWEST, (actual - images) / text))
 
 
 def usage_of(agent: Agent, role: str, limits: ModelLimits, components: list[Component],
@@ -100,7 +124,7 @@ def usage_of(agent: Agent, role: str, limits: ModelLimits, components: list[Comp
     names = [tool.name for tool in tools] or [
         name for section in agent.context_engine.last_sections if section["name"] == "available_tools"
         for name in section["provider"].names()]
-    image_tokens = sum(item.tokens for item in components if item.name == "images")
+    image_tokens = sum(item.tokens for item in components if item.name == IMAGES)
     return {
         "execution_id": current_execution_id.get(), "context_id": agent.definition.context_id, "model": limits.model,
         "phase": role, "created_at": time.time(), "context_window": limits.context_window,

@@ -46,7 +46,7 @@ _SIMPLE = {
 _FROM_MEMORY = {"skill": (SkillProvider, "skill"), "history": (HistoryProvider, "agent_history"),
                 "tool_output": (ToolOutputProvider, "tool_respond")}
 _STRATEGIES: dict[str, Callable[[dict[str, Any]], ContextStrategy]] = {
-    "compact_history": lambda c: CompactHistoryStrategy(int(c.get("threshold", 100)), int(c.get("keep_recent", 10))),
+    "compact_history": lambda c: CompactHistoryStrategy(float(c.get("trigger_ratio", 0.9)), int(c.get("keep_recent", 10))),
     "full_history": lambda c: FullHistoryStrategy(),
     "latest_only": lambda c: LatestOnlyStrategy(),
     "recency": lambda c: RecencyStrategy(int(c["keep_last"])),

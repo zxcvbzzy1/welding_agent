@@ -168,7 +168,7 @@ class Container:
             confirmations=self.confirmations, agents=self.agents, workspaces=self.workspaces, snapshots=snapshots,
             executor=RunExecutor(
                 states=states, events=self.events, control=self.runtime, agents=self.agents, assembler=assembler,
-                executor=executor, runner=runner, model=text, images=images, inputs=self.inputs, memory=coordinator,
+                executor=executor, runner=runner, model=text, calls=calls, images=images, inputs=self.inputs, memory=coordinator,
                 questions=questions, observer=observer, knowledge=self.knowledge.service,
                 build_step_context=self.contexts.build_engine,
                 limits=RunLimits(limits.max_parallel_agents, limits.max_delegations, limits.max_replan_rounds)))

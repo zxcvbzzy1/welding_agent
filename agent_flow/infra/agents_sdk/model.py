@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from typing import Any
 
 from agents import Model, ModelResponse, ModelSettings, OpenAIChatCompletionsModel, Usage
@@ -70,15 +71,16 @@ class GatewayModel(Model):
             self._session.interrupted = self._session.interrupted or exc
             raise
 
-    async def _respond(self, system_instructions, input, *options) -> ModelResponse:
+    async def _respond(self, system_instructions, input, settings, *options) -> ModelResponse:
         session = self._session
         messages = chat_messages(system_instructions, input)
         response = None
         async with self._calls.call(session.agent, session.role, self._gateway, messages, session.tools) as call:
             self._client.metrics = call.metrics
+            limited = replace(settings, max_tokens=call.max_tokens)
 
             def open_stream() -> AsyncIterator[Any]:
-                return self._base.stream_response(system_instructions, input, *options)
+                return self._base.stream_response(system_instructions, input, limited, *options)
 
             stream = self._gateway.attempts(open_stream, _classify, progress=call.report, metrics=call.metrics,
                                             call_id=call.id)
